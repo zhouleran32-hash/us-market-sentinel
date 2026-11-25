@@ -249,6 +249,97 @@ function ensureDbSchema(sqlite: Database.Database): void {
 
     CREATE UNIQUE INDEX IF NOT EXISTS iv_history_symbol_date_idx
       ON iv_history(symbol, as_of_date);
+
+    CREATE TABLE IF NOT EXISTS alert_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      label TEXT NOT NULL,
+      metric_key TEXT NOT NULL,
+      operator TEXT NOT NULL,
+      threshold REAL NOT NULL,
+      unit TEXT NOT NULL,
+      cooldown_minutes INTEGER NOT NULL DEFAULT 720,
+      severity TEXT NOT NULL DEFAULT 'warning',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      channels_json TEXT NOT NULL,
+      last_triggered_utc TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS alert_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      rule_code TEXT NOT NULL,
+      rule_label TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      metric_value REAL,
+      threshold_value REAL,
+      summary TEXT NOT NULL,
+      channels_json TEXT NOT NULL,
+      delivery_status_json TEXT NOT NULL,
+      is_test INTEGER NOT NULL DEFAULT 0,
+      triggered_at_utc TEXT NOT NULL,
+      acknowledged_at_utc TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS prediction_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      as_of_date TEXT NOT NULL UNIQUE,
+      logged_at_utc TEXT NOT NULL,
+      composite_score REAL NOT NULL,
+      quant_score REAL NOT NULL,
+      spx_level REAL NOT NULL,
+      qqq_level REAL,
+      p10_1m REAL NOT NULL,
+      p10_3m REAL NOT NULL,
+      p20_3m REAL NOT NULL,
+      p10_6m REAL NOT NULL,
+      p20_12m REAL NOT NULL,
+      scenario_probabilities_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      resolved_at_utc TEXT,
+      outcome_1m_return_pct REAL,
+      outcome_1m_max_dd_pct REAL,
+      hit10_1m INTEGER,
+      outcome_3m_return_pct REAL,
+      outcome_3m_max_dd_pct REAL,
+      hit10_3m INTEGER,
+      hit20_3m INTEGER,
+      outcome_6m_return_pct REAL,
+      outcome_6m_max_dd_pct REAL,
+      hit10_6m INTEGER,
+      outcome_12m_return_pct REAL,
+      outcome_12m_max_dd_pct REAL,
+      hit20_12m INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS user_predictions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at_utc TEXT NOT NULL,
+      as_of_date TEXT NOT NULL,
+      horizon_days INTEGER NOT NULL,
+      call_type TEXT NOT NULL,
+      predicted_prob_pct REAL NOT NULL,
+      spx_at_entry REAL NOT NULL,
+      thesis_note TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      realized_return_pct REAL,
+      realized_max_dd_pct REAL,
+      outcome_hit INTEGER,
+      brier_score REAL,
+      resolved_at_utc TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS calendar_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      event_date TEXT NOT NULL,
+      event_time_hkt TEXT NOT NULL DEFAULT '20:30',
+      category TEXT NOT NULL DEFAULT 'custom',
+      ticker TEXT,
+      impact_level TEXT NOT NULL DEFAULT 'medium',
+      note TEXT,
+      created_at_utc TEXT NOT NULL
+    );
   `);
 }
 
@@ -268,13 +359,16 @@ export function createDbConnection(dbPath: string): {
   return { db, sqlite };
 }
 
+export function getDatabaseFilePath(): string {
+  const dbPath = process.env.DATABASE_URL?.trim() || "./data/app.db";
+  return dbPath === ":memory:"
+    ? ":memory:"
+    : path.resolve(/* turbopackIgnore: true */ process.cwd(), dbPath);
+}
+
 export function getDb(): BetterSQLite3Database<typeof schema> {
   if (cachedDb) return cachedDb;
-  const dbPath = process.env.DATABASE_URL?.trim() || "./data/app.db";
-  const resolved =
-    dbPath === ":memory:"
-      ? ":memory:"
-      : path.resolve(/* turbopackIgnore: true */ process.cwd(), dbPath);
+  const resolved = getDatabaseFilePath();
   const { db, sqlite } = createDbConnection(resolved);
   cachedDb = db;
   cachedSqlite = sqlite;

@@ -1,18 +1,19 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { AlertsClient } from "@/components/alerts/AlertsClient";
+import { loadAlertsDashboardPayload } from "@/lib/alerts/engine";
+import { getUiPreferences } from "@/lib/preferences";
 
-export default function AlertsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function AlertsPage() {
+  const [prefs, payload] = await Promise.all([
+    getUiPreferences(),
+    Promise.resolve(loadAlertsDashboardPayload()),
+  ]);
+
   return (
-    <PhasePlaceholder
-      title="Alerts & Briefings"
-      description="Automated risk threshold rules, Telegram/email delivery, quiet hours, and archived briefings."
-      phase={7}
-      specSection="2.11"
-      plannedFeatures={[
-        "Configurable threshold rules (HY OAS, VIX close, 10Y yield, curve inversion, 200-DMA break, Sahm rule)",
-        "Cooldown windows, quiet hours, and Telegram / Email (Resend or SMTP) / In-App channels",
-        "Morning Brief (07:30 HKT) and Pre-Open Note (21:00 HKT, synced to NYSE DST open)",
-        "Full archive of fired alerts and generated daily briefings",
-      ]}
-    />
+    <ShellPageWrapper>
+      <AlertsClient initialPayload={payload} timezone={prefs.timezone} />
+    </ShellPageWrapper>
   );
 }

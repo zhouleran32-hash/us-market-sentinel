@@ -47,6 +47,7 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   page,
   isMobile,
 }) => {
+  test.setTimeout(60_000);
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
 
@@ -187,6 +188,50 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await expect(page.getByText("Show the Math (Reproducible Audit)")).toBeVisible();
   await expect(page.getByText(/Sum of All Indicator Contributions/i)).toBeVisible();
 
+  // Verify Phase 1 /indicators interactive search and Explain popover in DEMO mode
+  await page.goto("/indicators");
+  await expect(page.getByRole("heading", { level: 1, name: "Indicators" })).toBeVisible();
+  await page.getByLabel("Search indicators").fill("High-Yield Credit");
+  await expect(page.getByText("High-Yield Credit Spread (OAS)")).toBeVisible();
+  await page.getByRole("button", { name: "Explain High-Yield Credit Spread (OAS)" }).click();
+  await expect(page.getByText(/What it is:/i)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close explanation for High-Yield Credit Spread (OAS)" })
+    .click();
+
+  // Verify Phase 1 /health renders providers cleanly
+  await page.goto("/health");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "System & Provider Health" })
+  ).toBeVisible();
+  await expect(page.getByText("yahoo", { exact: false })).toBeVisible();
+
+  await page.getByRole("button", { name: /Lock/i }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
+  expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
+});
+
+test("verifies Phase 6 & 7 workflows: Opportunities, Portfolio, Alerts, Prediction Log, Calendar & Settings", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page).toHaveURL("/");
+
   // Verify Phase 6 /opportunities (Screener, High-Risk Defensive toggle, Options & Offline Payoff Lab)
   await page.goto("/opportunities");
   await expect(
@@ -222,6 +267,29 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   const portClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
   expect(portScrollWidth).toBeLessThanOrEqual(portClientWidth + 1);
 
+  // Verify Phase 7 /alerts (fire test alert), /prediction-log (journal), and /calendar (custom event)
+  await page.goto("/alerts");
+  await expect(page.getByRole("heading", { level: 1, name: "Alerts & Briefings" })).toBeVisible();
+  await page.getByTestId("send-test-alert-btn").click();
+  await expect(page.getByTestId("alerts-status-banner")).toBeVisible();
+  await expect(page.getByText(/Manual Channel Test Alert/i).first()).toBeVisible();
+
+  await page.goto("/prediction-log");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Prediction Log & Journal" })
+  ).toBeVisible();
+  await page.getByLabel("Prediction Thesis Note").fill("E2E volatility dispersion watch");
+  await page.getByRole("button", { name: "Log Personal Prediction" }).click();
+  await expect(page.getByText("E2E volatility dispersion watch").first()).toBeVisible();
+
+  await page.goto("/calendar");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Macro & Earnings Calendar" })
+  ).toBeVisible();
+  await page.getByLabel("Calendar Event Title").fill("E2E Quarterly Rebalance Catalyst");
+  await page.getByRole("button", { name: "Add Event" }).click();
+  await expect(page.getByText("E2E Quarterly Rebalance Catalyst").first()).toBeVisible();
+
   // Verify Phase 2 /settings weight editor & Phase 6 Risk Profile persist across reload
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: /Settings/i })).toBeVisible();
@@ -236,27 +304,6 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await expect(page.getByLabel("Trend and Momentum weight percentage")).toHaveValue("20");
   await page.getByRole("button", { name: "Reset Defaults" }).click();
   await expect(page.getByText(/Default weights reset saved\./i)).toBeVisible();
-
-  // Verify Phase 1 /indicators interactive search and Explain popover in DEMO mode
-  await page.goto("/indicators");
-  await expect(page.getByRole("heading", { level: 1, name: "Indicators" })).toBeVisible();
-  await page.getByLabel("Search indicators").fill("High-Yield Credit");
-  await expect(page.getByText("High-Yield Credit Spread (OAS)")).toBeVisible();
-  await page.getByRole("button", { name: "Explain High-Yield Credit Spread (OAS)" }).click();
-  await expect(page.getByText(/What it is:/i)).toBeVisible();
-  await page
-    .getByRole("button", { name: "Close explanation for High-Yield Credit Spread (OAS)" })
-    .click();
-
-  // Verify Phase 1 /health renders providers cleanly
-  await page.goto("/health");
-  await expect(
-    page.getByRole("heading", { level: 1, name: "System & Provider Health" })
-  ).toBeVisible();
-  await expect(page.getByText("yahoo", { exact: false })).toBeVisible();
-
-  await page.getByRole("button", { name: /Lock/i }).click();
-  await expect(page).toHaveURL(/\/login/);
 
   expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
   expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);

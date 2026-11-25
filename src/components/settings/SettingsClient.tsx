@@ -3,12 +3,17 @@
 import * as React from "react";
 import {
   CheckCircle2,
+  Database,
+  Download,
   KeyRound,
   RotateCcw,
   Save,
+  Server,
   ShieldCheck,
   SlidersHorizontal,
+  Upload,
 } from "lucide-react";
+import type { AlertChannelSettings } from "@/config/alerts";
 import { RISK_CATEGORY_METAS, type RiskCategoryId } from "@/config/indicators";
 import type { NewsEngineSettings } from "@/config/news";
 import type { UserRiskProfile } from "@/config/opportunities";
@@ -34,12 +39,20 @@ export interface MaskedKeyStatusItem {
   statusLabel: string;
 }
 
+interface BackupEntryView {
+  filename: string;
+  sizeBytes: number;
+  modifiedUtc: string;
+}
+
 interface SettingsClientProps {
   initialWeights: CategoryWeights;
   initialRisk: RiskDashboardPayload;
   initialManual: ManualValuationInputs;
   initialNewsSettings: NewsEngineSettings;
   initialRiskProfile: UserRiskProfile;
+  initialAlertSettings: AlertChannelSettings;
+  initialBackups: BackupEntryView[];
   maskedKeyStatus: MaskedKeyStatusItem[];
   watchlistPreview: string[];
 }
@@ -50,12 +63,22 @@ export function SettingsClient({
   initialManual,
   initialNewsSettings,
   initialRiskProfile,
+  initialAlertSettings,
+  initialBackups,
   maskedKeyStatus,
   watchlistPreview,
 }: SettingsClientProps) {
   const [weights, setWeights] = React.useState<CategoryWeights>(initialWeights);
   const [newsSettings, setNewsSettings] = React.useState<NewsEngineSettings>(initialNewsSettings);
   const [riskProfile, setRiskProfile] = React.useState<UserRiskProfile>(initialRiskProfile);
+  const [alertSettings, setAlertSettings] =
+    React.useState<AlertChannelSettings>(initialAlertSettings);
+  const [backups, setBackups] = React.useState<BackupEntryView[]>(initialBackups);
+  const [keyTestResults, setKeyTestResults] = React.useState<
+    Record<string, { ok: boolean; statusText: string }>
+  >({});
+  const [backupMessage, setBackupMessage] = React.useState<string | null>(null);
+  const [busyBackup, setBusyBackup] = React.useState(false);
   const [watchlistDraft, setWatchlistDraft] = React.useState(
     initialRiskProfile.watchlistTickers.join(", ")
   );
@@ -381,17 +404,53 @@ export function SettingsClient({
                     {item.label} · {item.fallbackNote}
                   </div>
                 </div>
-                {item.configured ? (
-                  <Badge variant="success">
-                    <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                    <span>Configured (Masked)</span>
-                  </Badge>
-                ) : (
-                  <Badge variant={item.requiredForCore ? "warning" : "info"}>
-                    <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
-                    <span>{item.statusLabel}</span>
-                  </Badge>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {item.configured ? (
+                    <Badge variant="success">
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                      <span>Configured (Masked)</span>
+                    </Badge>
+                  ) : (
+                    <Badge variant={item.requiredForCore ? "warning" : "info"}>
+                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                      <span>{item.statusLabel}</span>
+                    </Badge>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Test ${item.envVar}`}
+                    onClick={async () => {
+                      const res = await fetch("/api/admin/backup", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "test_credential", envVar: item.envVar }),
+                      });
+                      const json = (await res.json()) as { ok?: boolean; statusText?: string };
+                      setKeyTestResults((prev) => ({
+                        ...prev,
+                        [item.envVar]: {
+                          ok: Boolean(json.ok),
+                          statusText: json.statusText ?? "Checked",
+                        },
+                      }));
+                    }}
+                  >
+                    Test
+                  </Button>
+                </div>
+                {keyTestResults[item.envVar] ? (
+                  <div
+                    className={`w-full font-mono text-[11px] ${
+                      keyTestResults[item.envVar]!.ok
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-amber-600 dark:text-amber-400"
+                    }`}
+                  >
+                    Result: {keyTestResults[item.envVar]!.statusText}
+                  </div>
+                ) : null}
               </div>
             ))}
 
@@ -803,6 +862,216 @@ export function SettingsClient({
           </div>
         </CardContent>
       </Card>
+
+      {/* Phase 7: Backups, Data Retention, Export/Import & Hosting Comparison */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card id="backup-export-settings">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Database className="h-4 w-4 text-sky-500" aria-hidden="true" />
+              <span>SQLite Backups, Retention &amp; Data Export / Import</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Automated nightly backup runs at 04:15 HKT. Export or restore settings, holdings,
+              calendar catalysts, and journal predictions cleanly (keys excluded).
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-xs">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="space-y-1">
+                <span className="text-muted-foreground font-medium">
+                  Raw Cache Retention (Days)
+                </span>
+                <Input
+                  type="number"
+                  min={7}
+                  max={730}
+                  value={alertSettings.retentionDays}
+                  onChange={(e) =>
+                    setAlertSettings((p) => ({
+                      ...p,
+                      retentionDays: Number(e.target.value) || 180,
+                    }))
+                  }
+                  className="font-mono"
+                />
+              </label>
+              <label className="space-y-1">
+                <span className="text-muted-foreground font-medium">Nightly Backups to Keep</span>
+                <Input
+                  type="number"
+                  min={3}
+                  max={90}
+                  value={alertSettings.backupKeepCount}
+                  onChange={(e) =>
+                    setAlertSettings((p) => ({
+                      ...p,
+                      backupKeepCount: Number(e.target.value) || 14,
+                    }))
+                  }
+                  className="font-mono"
+                />
+              </label>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busyBackup}
+                onClick={async () => {
+                  setBusyBackup(true);
+                  setBackupMessage(null);
+                  try {
+                    await fetch("/api/alerts", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ settings: alertSettings }),
+                    });
+                    const res = await fetch("/api/admin/backup", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ action: "backup" }),
+                    });
+                    const json = (await res.json()) as {
+                      result?: { backupFile: string; sizeBytes: number };
+                      backups?: BackupEntryView[];
+                      error?: string;
+                    };
+                    if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+                    if (json.backups) setBackups(json.backups);
+                    setBackupMessage(
+                      `Backup created (${json.result?.backupFile ?? "ok"}, ${Math.round((json.result?.sizeBytes ?? 0) / 1024)} KB) & retention policy saved.`
+                    );
+                  } catch (err) {
+                    setBackupMessage(err instanceof Error ? err.message : "Backup failed");
+                  } finally {
+                    setBusyBackup(false);
+                  }
+                }}
+              >
+                <Database className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Run Backup Now</span>
+              </Button>
+              <a href="/api/admin/backup?export=json" download="crash-risk-export.json">
+                <Button type="button" size="sm" variant="secondary">
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export JSON</span>
+                </Button>
+              </a>
+              <a href="/api/admin/backup?export=csv" download="crash-risk-export.csv">
+                <Button type="button" size="sm" variant="secondary">
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export CSV</span>
+                </Button>
+              </a>
+              <label className="border-input bg-background hover:bg-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Import JSON</span>
+                <input
+                  type="file"
+                  accept="application/json"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      const data = JSON.parse(await file.text()) as unknown;
+                      const res = await fetch("/api/admin/backup", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({ action: "import", data }),
+                      });
+                      const json = (await res.json()) as {
+                        imported?: { holdingsRestored: number; settingsRestored: number };
+                        error?: string;
+                      };
+                      if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
+                      setBackupMessage(
+                        `Imported ${json.imported?.settingsRestored ?? 0} settings and ${json.imported?.holdingsRestored ?? 0} holdings.`
+                      );
+                    } catch (err) {
+                      setBackupMessage(err instanceof Error ? err.message : "Import failed");
+                    }
+                  }}
+                />
+              </label>
+            </div>
+
+            {backupMessage ? (
+              <div className="text-emerald-700 dark:text-emerald-300">{backupMessage}</div>
+            ) : null}
+
+            <div className="bg-muted/20 rounded-lg border p-2.5 text-[11px]">
+              <div className="font-semibold">Recent Snapshots ({backups.length})</div>
+              {backups.length === 0 ? (
+                <div className="text-muted-foreground mt-1">
+                  No manual or nightly backups written yet. Click &ldquo;Run Backup Now&rdquo;.
+                </div>
+              ) : (
+                <ul className="text-muted-foreground mt-1 space-y-0.5 font-mono">
+                  {backups.slice(0, 4).map((b) => (
+                    <li key={b.filename}>
+                      {b.filename} ({Math.round(b.sizeBytes / 1024)} KB)
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card id="hosting-comparison">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Server className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              <span>Always-On Hosting Options &amp; Trade-Offs</span>
+            </CardTitle>
+            <CardDescription className="text-xs">
+              Compare deployment choices for continuous background ingestion, SQLite persistence,
+              and scheduled Telegram/Email alerts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2.5 text-xs">
+            <div className="bg-muted/25 rounded-lg border p-2.5">
+              <div className="flex items-center justify-between font-semibold">
+                <span>1. Railway (Recommended for this architecture)</span>
+                <Badge variant="success">Best Fit</Badge>
+              </div>
+              <p className="text-muted-foreground mt-1">
+                Free Plan ($1 credit, sleeps after ~5–10m idle, 0.5 GB volume);{" "}
+                <strong>Hobby $5/mo</strong> stays always-on with persistent SQLite volume
+                (~$0.15/GB/mo) so built-in <code className="bg-muted px-1">node-cron</code>{" "}
+                briefings and alerts run unmodified.
+              </p>
+            </div>
+            <div className="bg-muted/25 rounded-lg border p-2.5">
+              <div className="flex items-center justify-between font-semibold">
+                <span>2. Render</span>
+                <Badge variant="outline">Alternative</Badge>
+              </div>
+              <p className="text-muted-foreground mt-1">
+                Free web tier spins down after 15m idle and free Postgres expires after 30 days.{" "}
+                <strong>Starter ($7/mo + $0.25/GB persistent disk)</strong> keeps Next.js &amp;
+                SQLite continuously live without code changes.
+              </p>
+            </div>
+            <div className="bg-muted/25 rounded-lg border p-2.5">
+              <div className="flex items-center justify-between font-semibold">
+                <span>3. Vercel Hobby + External Cron &amp; DB</span>
+                <Badge variant="outline">Serverless Split</Badge>
+              </div>
+              <p className="text-muted-foreground mt-1">
+                Vercel Hobby is free for personal use (100 GB transfer, 1M invocations), but has no
+                persistent disk for SQLite or long-lived{" "}
+                <code className="bg-muted px-1">node-cron</code>; requires migrating SQLite to
+                Turso/Postgres and using external cron triggers.
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

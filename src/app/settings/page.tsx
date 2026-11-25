@@ -1,5 +1,7 @@
 import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
 import { SettingsClient, type MaskedKeyStatusItem } from "@/components/settings/SettingsClient";
+import { listRecentBackupFiles } from "@/lib/admin/backup";
+import { getAlertChannelSettings } from "@/lib/alerts/engine";
 import { getManualValuationInputs } from "@/lib/ingestion/store";
 import { loadDemoSnapshot } from "@/lib/mode";
 import { getNewsSettings } from "@/lib/news/pipeline";
@@ -21,6 +23,8 @@ export default function SettingsPage() {
   const demoSnapshot = loadDemoSnapshot();
   const newsSettings = getNewsSettings();
   const riskProfile = getUserRiskProfile();
+  const alertSettings = getAlertChannelSettings();
+  const backups = listRecentBackupFiles();
 
   const maskedKeyStatus: MaskedKeyStatusItem[] = [
     {
@@ -43,25 +47,33 @@ export default function SettingsPage() {
       envVar: "GEMINI_API_KEY",
       label: "Google Gemini Classifier & Briefings",
       configured: isEnvConfigured("GEMINI_API_KEY"),
-      fallbackNote: "Used starting Phase 5 News & Briefings (keyword fallback supported)",
+      fallbackNote: "Used for AI News & Briefings (keyword fallback active)",
       requiredForCore: false,
-      statusLabel: "Optional (Phase 5)",
+      statusLabel: "Optional",
     },
     {
       envVar: "ANTHROPIC_API_KEY",
       label: "Anthropic Claude Optional LLM",
       configured: isEnvConfigured("ANTHROPIC_API_KEY"),
-      fallbackNote: "Alternative to Gemini in Phase 5",
+      fallbackNote: "Alternative to Gemini for News & Briefings",
       requiredForCore: false,
-      statusLabel: "Optional (Phase 5)",
+      statusLabel: "Optional",
     },
     {
       envVar: "TELEGRAM_BOT_TOKEN",
       label: "Telegram Alert Bot",
-      configured: isEnvConfigured("TELEGRAM_BOT_TOKEN"),
-      fallbackNote: "Used starting Phase 7 Alerts",
+      configured: isEnvConfigured("TELEGRAM_BOT_TOKEN") && isEnvConfigured("TELEGRAM_CHAT_ID"),
+      fallbackNote: "Dispatches alerts when bot token & chat id are set",
       requiredForCore: false,
-      statusLabel: "Optional (Phase 7)",
+      statusLabel: "In-App Logged",
+    },
+    {
+      envVar: "RESEND_API_KEY",
+      label: "Resend Email Alerts",
+      configured: isEnvConfigured("RESEND_API_KEY") && isEnvConfigured("ALERT_EMAIL_TO"),
+      fallbackNote: "Emails fired alerts when Resend key & recipient are set",
+      requiredForCore: false,
+      statusLabel: "In-App Logged",
     },
   ];
 
@@ -73,6 +85,8 @@ export default function SettingsPage() {
         initialManual={manual}
         initialNewsSettings={newsSettings}
         initialRiskProfile={riskProfile}
+        initialAlertSettings={alertSettings}
+        initialBackups={backups}
         maskedKeyStatus={maskedKeyStatus}
         watchlistPreview={demoSnapshot.watchlistPreview}
       />

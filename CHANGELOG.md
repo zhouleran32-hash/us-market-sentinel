@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.8.0] - 2026-11-26 (Phase 7: Alerts, Prediction Log, Calendar, Backups & Hosting Polish)
+### Added
+- **Prompt 4 Scenario Narrative Template (`src/prompts/scenario-narrative.md`, `src/prompts/index.ts`):** Added editable 3-sentence scenario explanation prompt constrained strictly to JSON numbers.
+- **SQLite Phase 7 Tables (`src/db/schema.ts`, `src/db/index.ts`):** Added `alert_rules`, `alert_events`, `prediction_log`, `user_predictions`, and `calendar_events`.
+- **Configurable Alerts & Scheduled Briefings (`src/config/alerts.ts`, `src/lib/alerts/engine.ts`, `/alerts`, `/api/alerts`):**
+  - Implemented all 12 default macro/market/news threshold rules (`HY OAS > 4.0 / 4.5 / 5.0%` converted cleanly from stored bps, `VIX > 25 / 30`, `10Y Yield`, `Curve Inversion`, `SPX < 200-DMA`, `Composite 1D jump >= 0.50`, `P(10% 3M) > 35%`, `Sahm >= 0.50`, high-severity credit/bank/private credit news) with cooldown suppression and HKT quiet hours.
+  - Added Telegram (`TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`), Resend Email (`RESEND_API_KEY` + `ALERT_EMAIL_TO`), and In-App notification delivery + `Send Test Alert` verification button.
+  - Wired dynamic US-DST Pre-Open Note check (`21:00 HKT EDT / 22:00 HKT EST`, 30m before NYSE open) and Morning Brief archive in `src/lib/scheduler/index.ts`.
+- **Automated Prediction Log & Brier Calibration (`src/lib/predictions/engine.ts`, `/prediction-log`, `/api/predictions`, `PredictionReliabilityChart.tsx`):**
+  - Logs daily US close forecasts (`compositeScore`, `quantScore`, `spxLevel`, `qqqLevel`, `1M/3M/6M/12M` probabilities, Near-Term scenarios) and automatically resolves due horizons (`1M/3M/6M/12M`) against realized S&P 500 returns & max drawdowns with per-horizon Brier scores, hit rates, reliability calibration chart, and a local-only personal prediction journal.
+- **Macro & Earnings Calendar + Dashboard Integration (`/calendar`, `/api/calendar`, `DashboardClient.tsx`):**
+  - Merges 2026–2027 FOMC decision dates, projected monthly BLS CPI, Nonfarm Payrolls, and BEA Core PCE releases, tracked earnings from `equity_fundamentals`, and manual custom catalysts displayed in HKT / ET; added live Next 7 Days Events & Alert summary on Dashboard.
+- **Nightly Backups, Export/Import, Credential Tests & Hosting Guide (`src/lib/admin/backup.ts`, `/api/admin/backup`, `SettingsClient.tsx`):**
+  - Added automated nightly SQLite backup (`sqlite.backup()` at `04:15 HKT`) with configurable retention cleanup, one-click manual backup, JSON/CSV export & JSON restore, per-key `Test` buttons (`FRED`, `Finnhub`, `Gemini`, `Anthropic`, `Telegram`, `Resend`), `:focus-visible` keyboard ring accessibility audit, and an interactive Always-On Hosting Comparison (`Railway`, `Render`, `Vercel + External DB`).
+- **Tests:** Added unit tests (`tests/unit/phase7.test.ts`) verifying alert rule cooldowns, quiet hours, DST pre-open time computation, test-alert firing, past-due prediction auto-resolution & Brier score verification, and calendar merging; expanded Playwright Desktop & Mobile E2E tests across `/alerts`, `/prediction-log`, `/calendar`, and `/settings`.
+
 ## [0.7.0] - 2026-11-26 (Phase 6: Opportunities Screener, Defined-Risk Options, Payoff Lab & Portfolio Stress Test)
 ### Added
 - **Prompt 3 Opportunity Thesis Template (`src/prompts/opportunity-thesis.md`, `src/prompts/index.ts`):** Added the editable four-sentence security thesis prompt strictly constrained to supplied JSON facts with a mandatory `"This could be wrong if..."` clause and automated number-invention validator (`validateThesisAgainstFacts`).

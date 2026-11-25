@@ -5,7 +5,8 @@ import Link from "next/link";
 import {
   Activity,
   ArrowRight,
-  GitBranch,
+  BellRing,
+  Calendar,
   HeartPulse,
   RefreshCw,
   ShieldAlert,
@@ -24,6 +25,7 @@ import { NearTermStrip } from "@/components/scenarios/NearTermStrip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import type { CalendarEventItem } from "@/lib/calendar/events";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
 import type { NewsDashboardPayload } from "@/lib/news/types";
@@ -41,6 +43,8 @@ interface DashboardClientProps {
   initialNearTerm: NearTermScenarioReport;
   initialNews: NewsDashboardPayload;
   initialNewsOverlayEnabled: boolean;
+  initialNext7DaysEvents?: CalendarEventItem[];
+  initialActiveAlertCount?: number;
   initialMode: AppOperatingMode;
   initialHasFredKey: boolean;
   timezone: DisplayTimezone;
@@ -55,6 +59,8 @@ export function DashboardClient({
   initialNearTerm,
   initialNews,
   initialNewsOverlayEnabled,
+  initialNext7DaysEvents = [],
+  initialActiveAlertCount = 0,
   initialMode,
   initialHasFredKey,
   timezone,
@@ -408,14 +414,31 @@ export function DashboardClient({
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <GitBranch className="h-4 w-4 text-sky-500" aria-hidden="true" />
-                <span>Next Build Milestones</span>
+                <Calendar className="h-4 w-4 text-sky-500" aria-hidden="true" />
+                <span>Next 7 Days Events &amp; Alert Rules</span>
               </CardTitle>
-              <Badge variant="outline">Phases 4–7</Badge>
+              <div className="flex items-center gap-2">
+                <Badge variant={initialActiveAlertCount > 0 ? "warning" : "success"}>
+                  <BellRing className="h-3 w-3" aria-hidden="true" />
+                  <span>
+                    {initialActiveAlertCount} active alert{initialActiveAlertCount === 1 ? "" : "s"}
+                  </span>
+                </Badge>
+                <Link
+                  href="/calendar"
+                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
+                >
+                  Open Calendar
+                </Link>
+              </div>
             </div>
             <CardDescription>
-              Phase 4 unlocks Near/Medium/Far scenario cards, analog-resampling &amp; 10,000-path
-              Monte Carlo fan charts, and the interactive Stress Lab.
+              {initialNext7DaysEvents.length > 0
+                ? initialNext7DaysEvents
+                    .slice(0, 3)
+                    .map((ev) => `${ev.eventDate}: ${ev.title}`)
+                    .join(" · ")
+                : "No major macro FOMC or tracked earnings scheduled in the next 7 days."}
             </CardDescription>
           </CardHeader>
         </Card>

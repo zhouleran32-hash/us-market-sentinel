@@ -288,6 +288,97 @@ export const ivHistory = sqliteTable(
   (table) => [uniqueIndex("iv_history_symbol_date_idx").on(table.symbol, table.asOfDate)]
 );
 
+export const alertRules = sqliteTable("alert_rules", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  code: text("code").notNull().unique(),
+  label: text("label").notNull(),
+  metricKey: text("metric_key").notNull(),
+  operator: text("operator").notNull(),
+  threshold: real("threshold").notNull(),
+  unit: text("unit").notNull(),
+  cooldownMinutes: integer("cooldown_minutes").notNull().default(720),
+  severity: text("severity").notNull().default("warning"),
+  enabled: integer("enabled", { mode: "boolean" }).notNull().default(true),
+  channelsJson: text("channels_json").notNull(),
+  lastTriggeredUtc: text("last_triggered_utc"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const alertEvents = sqliteTable("alert_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  ruleCode: text("rule_code").notNull(),
+  ruleLabel: text("rule_label").notNull(),
+  severity: text("severity").notNull(),
+  metricValue: real("metric_value"),
+  thresholdValue: real("threshold_value"),
+  summary: text("summary").notNull(),
+  channelsJson: text("channels_json").notNull(),
+  deliveryStatusJson: text("delivery_status_json").notNull(),
+  isTest: integer("is_test", { mode: "boolean" }).notNull().default(false),
+  triggeredAtUtc: text("triggered_at_utc").notNull(),
+  acknowledgedAtUtc: text("acknowledged_at_utc"),
+});
+
+export const predictionLog = sqliteTable("prediction_log", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  asOfDate: text("as_of_date").notNull().unique(),
+  loggedAtUtc: text("logged_at_utc").notNull(),
+  compositeScore: real("composite_score").notNull(),
+  quantScore: real("quant_score").notNull(),
+  spxLevel: real("spx_level").notNull(),
+  qqqLevel: real("qqq_level"),
+  p10_1m: real("p10_1m").notNull(),
+  p10_3m: real("p10_3m").notNull(),
+  p20_3m: real("p20_3m").notNull(),
+  p10_6m: real("p10_6m").notNull(),
+  p20_12m: real("p20_12m").notNull(),
+  scenarioProbabilitiesJson: text("scenario_probabilities_json").notNull(),
+  status: text("status").notNull().default("pending"),
+  resolvedAtUtc: text("resolved_at_utc"),
+  outcome1mReturnPct: real("outcome_1m_return_pct"),
+  outcome1mMaxDdPct: real("outcome_1m_max_dd_pct"),
+  hit10_1m: integer("hit10_1m", { mode: "boolean" }),
+  outcome3mReturnPct: real("outcome_3m_return_pct"),
+  outcome3mMaxDdPct: real("outcome_3m_max_dd_pct"),
+  hit10_3m: integer("hit10_3m", { mode: "boolean" }),
+  hit20_3m: integer("hit20_3m", { mode: "boolean" }),
+  outcome6mReturnPct: real("outcome_6m_return_pct"),
+  outcome6mMaxDdPct: real("outcome_6m_max_dd_pct"),
+  hit10_6m: integer("hit10_6m", { mode: "boolean" }),
+  outcome12mReturnPct: real("outcome_12m_return_pct"),
+  outcome12mMaxDdPct: real("outcome_12m_max_dd_pct"),
+  hit20_12m: integer("hit20_12m", { mode: "boolean" }),
+});
+
+export const userPredictions = sqliteTable("user_predictions", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  createdAtUtc: text("created_at_utc").notNull(),
+  asOfDate: text("as_of_date").notNull(),
+  horizonDays: integer("horizon_days").notNull(),
+  callType: text("call_type").notNull(),
+  predictedProbPct: real("predicted_prob_pct").notNull(),
+  spxAtEntry: real("spx_at_entry").notNull(),
+  thesisNote: text("thesis_note").notNull(),
+  status: text("status").notNull().default("pending"),
+  realizedReturnPct: real("realized_return_pct"),
+  realizedMaxDdPct: real("realized_max_dd_pct"),
+  outcomeHit: integer("outcome_hit", { mode: "boolean" }),
+  brierScore: real("brier_score"),
+  resolvedAtUtc: text("resolved_at_utc"),
+});
+
+export const calendarEvents = sqliteTable("calendar_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  eventDate: text("event_date").notNull(),
+  eventTimeHkt: text("event_time_hkt").notNull().default("20:30"),
+  category: text("category").notNull().default("custom"),
+  ticker: text("ticker"),
+  impactLevel: text("impact_level").notNull().default("medium"),
+  note: text("note"),
+  createdAtUtc: text("created_at_utc").notNull(),
+});
+
 export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
 export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;
 export type ScenarioSnapshotRow = typeof scenarioSnapshots.$inferSelect;
@@ -298,3 +389,8 @@ export type LlmCallRow = typeof llmCalls.$inferSelect;
 export type HoldingRow = typeof holdings.$inferSelect;
 export type EquityFundamentalRow = typeof equityFundamentals.$inferSelect;
 export type IvHistoryRow = typeof ivHistory.$inferSelect;
+export type AlertRuleRow = typeof alertRules.$inferSelect;
+export type AlertEventRow = typeof alertEvents.$inferSelect;
+export type PredictionLogRow = typeof predictionLog.$inferSelect;
+export type UserPredictionRow = typeof userPredictions.$inferSelect;
+export type CalendarEventRow = typeof calendarEvents.$inferSelect;

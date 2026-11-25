@@ -1,5 +1,7 @@
 import { DashboardClient } from "@/components/dashboard/DashboardClient";
 import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { loadAlertsDashboardPayload } from "@/lib/alerts/engine";
+import { loadCalendarDashboardPayload } from "@/lib/calendar/events";
 import { buildDemoSeriesMap } from "@/lib/ingestion/demo-data";
 import { buildIndicatorTilesFromSeriesMap, loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
@@ -27,6 +29,8 @@ export default async function DashboardPage() {
   const phase4Bundle = getPhase4CachedBundle();
   const newsPayload = loadNewsDashboardPayload();
   const newsSettings = getNewsSettings();
+  const calendarPayload = loadCalendarDashboardPayload();
+  const alertsPayload = loadAlertsDashboardPayload();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
@@ -39,6 +43,8 @@ export default async function DashboardPage() {
         initialNearTerm={phase4Bundle.nearTerm}
         initialNews={newsPayload}
         initialNewsOverlayEnabled={newsSettings.overlayEnabled}
+        initialNext7DaysEvents={calendarPayload.next7DaysEvents}
+        initialActiveAlertCount={alertsPayload.rules.filter((r) => r.wouldTriggerNow).length}
         initialMode={appMode.mode}
         initialHasFredKey={appMode.hasFredKey}
         timezone={prefs.timezone}

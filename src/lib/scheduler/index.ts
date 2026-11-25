@@ -68,6 +68,8 @@ export function startScheduler(): void {
           newsOverlay: res.payload.overlay.cappedOverlayPts,
           newsTiltLogit: tilt,
         });
+        const { evaluateAndDispatchAlerts } = await import("@/lib/alerts/engine");
+        await evaluateAndDispatchAlerts().catch(() => undefined);
       } catch {
         // Ignore transient background fetch issues; /health reflects status.
       }
@@ -90,6 +92,67 @@ export function startScheduler(): void {
         });
       } catch {
         // Safe fallback on scheduled briefing errors.
+      }
+    })
+  );
+
+  // Dynamic DST-aware US Pre-Open Note check (triggers at 09:00 AM America/New_York on weekdays = 21:00 HKT EDT / 22:00 HKT EST)
+  tasks.push(
+    cron.schedule("0,30 * * * 1-5", async () => {
+      try {
+        const etParts = new Intl.DateTimeFormat("en-US", {
+          timeZone: "America/New_York",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: false,
+        }).formatToParts(new Date());
+        const etHour = Number(etParts.find((p) => p.type === "hour")?.value ?? -1);
+        const etMin = Number(etParts.find((p) => p.type === "minute")?.value ?? -1);
+        if (etHour !== 9 || etMin > 15) return;
+
+        const { generateAndSaveDailyBriefing, loadNewsDashboardPayload } =
+          await import("@/lib/news/pipeline");
+        const { getRiskDashboardPayload } = await import("@/lib/risk/snapshots");
+        const { getPhase4CachedBundle } = await import("@/lib/scenarios/snapshots");
+        await generateAndSaveDailyBriefing({
+          risk: getRiskDashboardPayload(),
+          scenarios: getPhase4CachedBundle(),
+          news: loadNewsDashboardPayload(),
+          kind: "preopen",
+        });
+      } catch {
+        // Non-fatal pre-open note error
+      }
+    })
+  );
+
+  // Daily US Close Prediction Log snapshot & automatic horizon resolution (21:15 UTC Mon-Fri)
+  tasks.push(
+    cron.schedule("15 21 * * 1-5", async () => {
+      try {
+        const { recordDailyPredictionSnapshot, resolveDuePredictions } =
+          await import("@/lib/predictions/engine");
+        recordDailyPredictionSnapshot();
+        resolveDuePredictions();
+      } catch {
+        // Non-fatal prediction log error
+      }
+    })
+  );
+
+  // Nightly SQLite Backup & Data Retention enforcement (20:15 UTC daily = 04:15 HKT)
+  tasks.push(
+    cron.schedule("15 20 * * *", async () => {
+      try {
+        const { runDatabaseBackupAndRetention } = await import("@/lib/admin/backup");
+        const { getAlertChannelSettings } = await import("@/lib/alerts/engine");
+        const s = getAlertChannelSettings();
+        await runDatabaseBackupAndRetention({
+          keepBackupsCount: s.backupKeepCount,
+          retentionDays: s.retentionDays,
+        });
+      } catch {
+        // Non-fatal backup error
       }
     })
   );
