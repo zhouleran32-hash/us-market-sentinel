@@ -5,6 +5,7 @@ import { seedSeriesCatalog, upsertSeriesPayload } from "@/lib/ingestion/store";
 import { runIngestionSync } from "@/lib/ingestion/sync";
 import { fetchShillerSeries } from "@/lib/providers/shiller";
 import { YahooMarketProvider } from "@/lib/providers/yahoo";
+import { backfillRiskSnapshotsFromHistory } from "@/lib/risk/snapshots";
 
 function loadEnvLocal(): void {
   const envPath = path.resolve(process.cwd(), ".env.local");
@@ -61,6 +62,9 @@ async function main(): Promise<void> {
       `[${out.provider}] status=${out.status} series=${out.seriesUpdated} points=${out.pointsUpserted}${out.error ? ` note="${out.error}"` : ""}`
     );
   }
+
+  const snapCount = backfillRiskSnapshotsFromHistory({ daysBack: 40, db, sqlite });
+  console.log(`Risk snapshots backfilled: ${snapCount} trading days`);
 
   closeDb();
   console.log("Backfill complete.");

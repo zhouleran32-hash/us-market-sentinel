@@ -66,6 +66,23 @@ function ensureDbSchema(sqlite: Database.Database): void {
       last_verified_date TEXT,
       details_json TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS snapshots (
+      as_of_date TEXT PRIMARY KEY NOT NULL,
+      captured_at_utc TEXT NOT NULL,
+      quant_score REAL NOT NULL,
+      news_overlay REAL NOT NULL DEFAULT 0,
+      composite_score REAL NOT NULL,
+      band TEXT NOT NULL,
+      confluence_adj REAL NOT NULL DEFAULT 0,
+      relief_adj REAL NOT NULL DEFAULT 0,
+      category_scores_json TEXT NOT NULL,
+      indicator_details_json TEXT NOT NULL,
+      weights_json TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_snapshots_date
+      ON snapshots(as_of_date DESC);
   `);
 }
 

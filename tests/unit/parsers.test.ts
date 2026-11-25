@@ -5,7 +5,11 @@ import * as XLSX from "xlsx";
 import { SERIES_MAP } from "@/config/series-catalog";
 import { parseCboeCsv } from "@/lib/providers/cboe";
 import { parseFinnhubQuotePayload } from "@/lib/providers/finnhub";
-import { convertFredValue, parseFredObservationsPayload } from "@/lib/providers/fred";
+import {
+  convertFredValue,
+  parseFredObservationsPayload,
+  parseFredPublicCsv,
+} from "@/lib/providers/fred";
 import { parseSecCompanyFacts } from "@/lib/providers/sec-edgar";
 import { parseShillerWorkbook, parseShillerYearMonth } from "@/lib/providers/shiller";
 import { parseSsgaHoldingsWorkbook } from "@/lib/providers/ssga";
@@ -35,6 +39,23 @@ describe("external data parsers, Zod validation, unit conversion, and sanity bou
 
     // Millions -> Billions conversion check (WALCL, WTREGEN, RRPONTSYD)
     expect(convertFredValue(7_125_400, "millions_to_billions")).toBe(7125.4);
+  });
+
+  it("parses official FRED public fredgraph CSV fallback, skipping '.', old dates, and invalid values", () => {
+    const csv = [
+      "observation_date,BAMLH0A0HYM2",
+      "2020-01-01,3.40",
+      "2026-11-20,3.52",
+      "2026-11-21,.",
+      "2026-11-22,4.15",
+      "2026-11-23,999.0",
+    ].join("\n");
+    const meta = SERIES_MAP.get("fred:BAMLH0A0HYM2")!;
+    const pts = parseFredPublicCsv(csv, meta, "2026-11-01");
+    expect(pts).toEqual([
+      { observedAt: "2026-11-20T00:00:00.000Z", value: 352, rawUnit: "%" },
+      { observedAt: "2026-11-22T00:00:00.000Z", value: 415, rawUnit: "%" },
+    ]);
   });
 
   it("parses Yahoo Finance chart payload, ignores nulls/out-of-range values, and applies regularMarketPrice", () => {

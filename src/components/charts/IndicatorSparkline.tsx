@@ -21,10 +21,10 @@ export function IndicatorSparkline({ data, unit, label }: IndicatorSparklineProp
   if (data.length < 2) {
     return (
       <div
-        className="bg-muted/40 text-muted-foreground flex h-14 items-center justify-center rounded-md border text-[11px]"
-        aria-label={`${label} mini chart: insufficient history`}
+        className="bg-muted/40 text-muted-foreground flex h-14 items-center justify-center rounded-md border px-2 text-center text-[11px]"
+        aria-label={`${label} mini chart: ${data.length === 1 ? "single live point recorded" : "no history"}`}
       >
-        No chart points yet
+        {data.length === 1 ? "1 live snapshot today (trend builds daily)" : "No chart points yet"}
       </div>
     );
   }

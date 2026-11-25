@@ -62,6 +62,10 @@ export async function runIngestionSync(
         for (const payload of batch.payloads) {
           totalPoints += upsertSeriesPayload(payload, sqlite);
         }
+        const spyExtras = await yahoo.fetchSpyExtras();
+        for (const payload of spyExtras.payloads) {
+          totalPoints += upsertSeriesPayload(payload, sqlite);
+        }
         for (const cap of batch.rawCaptures.slice(0, 10)) {
           recordRawResponse({ provider: "yahoo", ...cap }, db, sqlite);
         }
@@ -165,11 +169,12 @@ export async function runIngestionSync(
       }
     }
 
-    // 3. FRED Macro, Credit, Rates & Liquidity (Requires FRED_API_KEY)
+    // 3. FRED Macro, Credit, Rates & Liquidity (API key primary, official public CSV fallback)
     if (scope === "all" || scope === "fred") {
       const start = Date.now();
-      const fred = new FredMacroProvider();
-      if (!fred.isConfigured()) {
+      const allowCsvFallback = process.env.FRED_ALLOW_PUBLIC_CSV_FALLBACK !== "false";
+      const fred = new FredMacroProvider(process.env.FRED_API_KEY, allowCsvFallback);
+      if (!fred.isConfigured() && !allowCsvFallback) {
         updateProviderHealth(
           {
             provider: "fred",
@@ -208,6 +213,7 @@ export async function runIngestionSync(
         }
 
         const ok = batch.payloads.length > 0;
+        const status = ok ? (batch.errors.length === 0 ? "healthy" : "degraded") : "degraded";
         updateProviderHealth(
           {
             provider: "fred",
@@ -217,13 +223,14 @@ export async function runIngestionSync(
             details: {
               fetched: batch.payloads.length,
               total: FRED_SERIES_IDS.length,
+              sourceMode: batch.usedPublicCsvFallback ? "public_csv" : "api_key",
             },
           },
           db
         );
         outcomes.push({
           provider: "fred",
-          status: ok ? (batch.errors.length === 0 ? "healthy" : "degraded") : "degraded",
+          status,
           seriesUpdated: batch.payloads.length,
           pointsUpserted: totalPoints,
           latencyMs: Date.now() - start,
@@ -308,8 +315,10 @@ export async function runIngestionSync(
       });
     }
 
-    // 5. Recompute all derived series cleanly from latest SQLite data
+    // 5. Recompute all derived series & update today's Phase 2 Risk Engine snapshot
     recomputeAndSaveDerivedSeries();
+    const { computeAndSaveRiskSnapshot } = await import("@/lib/risk/snapshots");
+    computeAndSaveRiskSnapshot({ db, sqlite });
 
     return outcomes;
   };

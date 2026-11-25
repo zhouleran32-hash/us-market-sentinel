@@ -181,4 +181,78 @@ export class YahooMarketProvider implements MarketDataProvider {
 
     return { payloads, rawCaptures, failedSymbols, errors };
   }
+
+  /**
+   * Fetch live SPY Trailing P/E (quote) and SPY Options Put/Call Volume Ratio (options)
+   * so Valuation ERP proxy and Volatility Put/Call remain populated when CBOE CSV is blocked.
+   */
+  async fetchSpyExtras(): Promise<{
+    payloads: NormalizedSeriesPayload[];
+    errors: string[];
+  }> {
+    const payloads: NormalizedSeriesPayload[] = [];
+    const errors: string[] = [];
+    const todayIso = `${new Date().toISOString().slice(0, 10)}T00:00:00.000Z`;
+
+    try {
+      const q = await this.client.quote("SPY", {}, { validateResult: false });
+      const pe =
+        typeof q?.trailingPE === "number" && Number.isFinite(q.trailingPE) ? q.trailingPE : null;
+      const peMeta = SERIES_MAP.get("yahoo:SPY_TRAILING_PE");
+      if (pe !== null && peMeta && pe >= peMeta.sanityRange.min && pe <= peMeta.sanityRange.max) {
+        payloads.push({
+          seriesId: peMeta.seriesId,
+          provider: peMeta.provider,
+          externalId: peMeta.externalId,
+          name: peMeta.name,
+          category: peMeta.category,
+          unit: peMeta.unit,
+          frequency: peMeta.frequency,
+          sourceName: peMeta.sourceName,
+          sourceUrl: peMeta.sourceUrl,
+          isDelayed: true,
+          lastVerifiedAt: peMeta.lastVerifiedAt,
+          points: [{ observedAt: todayIso, value: Math.round(pe * 100) / 100, rawUnit: "x" }],
+        });
+      }
+    } catch (err) {
+      errors.push(`SPY quote P/E: ${err instanceof Error ? err.message : "failed"}`);
+    }
+
+    try {
+      const opt = (await this.client.options("SPY", {}, { validateResult: false })) as {
+        options?: Array<{
+          calls?: Array<{ volume?: number }>;
+          puts?: Array<{ volume?: number }>;
+        }>;
+      };
+      const chain = opt?.options?.[0];
+      const callVol = (chain?.calls ?? []).reduce((s, c) => s + (c.volume ?? 0), 0);
+      const putVol = (chain?.puts ?? []).reduce((s, p) => s + (p.volume ?? 0), 0);
+      const pcMeta = SERIES_MAP.get("cboe:PUT_CALL");
+      if (callVol > 0 && pcMeta) {
+        const ratio = Math.round((putVol / callVol) * 1000) / 1000;
+        if (ratio >= pcMeta.sanityRange.min && ratio <= pcMeta.sanityRange.max) {
+          payloads.push({
+            seriesId: pcMeta.seriesId,
+            provider: pcMeta.provider,
+            externalId: pcMeta.externalId,
+            name: pcMeta.name,
+            category: pcMeta.category,
+            unit: pcMeta.unit,
+            frequency: pcMeta.frequency,
+            sourceName: pcMeta.sourceName,
+            sourceUrl: pcMeta.sourceUrl,
+            isDelayed: true,
+            lastVerifiedAt: pcMeta.lastVerifiedAt,
+            points: [{ observedAt: todayIso, value: ratio, rawUnit: "ratio" }],
+          });
+        }
+      }
+    } catch (err) {
+      errors.push(`SPY options Put/Call: ${err instanceof Error ? err.message : "failed"}`);
+    }
+
+    return { payloads, errors };
+  }
 }

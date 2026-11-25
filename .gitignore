@@ -10,7 +10,7 @@ build/
 .env.*.local
 
 # Local SQLite database and backups
-data/app.db*
+data/*.db*
 data/backups/
 
 # Logs and test reports

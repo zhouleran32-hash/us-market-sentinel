@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.0] - 2026-11-25 (Phase 2: Risk Engine, Full Zero-N/A Free Feeds, Math Audit & Weight Controls)
+### Added
+- **Eliminated `N/A` Indicators with Free Official Feeds:** Added official St. Louis Fed `fredgraph.csv` fallback in `FredMacroProvider` (`35/35` FRED series without needing an API key), Yahoo Finance `SPY` Trailing P/E & Put/Call volume ratio fallbacks (`YahooMarketProvider.fetchSpyExtras()`), and trailing P/E ERP fallback in `derived.ts` when manual Forward P/E is unset (`47/47` tracked indicator tiles populated live).
+- **Phase 2 Risk Engine (`/src/config/indicators.ts`, `/src/config/risk-weights.ts`, `/src/lib/risk/`):** Implemented transparent 0–10 composite risk scoring across 9 pillars (`Credit and Financing`, `Valuation`, `Rates and Policy`, `Volatility and Market Structure`, `Trend and Momentum`, `Macro and Labor`, `Breadth`, `Liquidity`, `Energy and Geopolitics`) with `0.7×percentile + 0.3×threshold`, worst-decile velocity add-on (`+0.15` max, capped at `1.0`), missing-data renormalization, `<50% fresh` low-confidence halving, and Confluence (`+0.5`/`+1.0`) & Relief (`-0.5`) adjustments.
+- **SQLite `snapshots` History & APIs:** Added `snapshots` table (`src/db/schema.ts`, `src/db/index.ts`), `backfillRiskSnapshotsFromHistory()`, `GET /api/risk`, and `GET/PUT /api/settings/weights` with `Balanced`, `Conservative`, and `Aggressive / Tactical` presets plus instant score recomputation.
+- **Phase 2 UI:** Added Dashboard `RiskHeroGauge` (Quant vs News switch, `1D/1W/1M` deltas, 30-session sparkline), `WhatChangedWaterfall` (`Since Yesterday` / `Since Last Week` + top moving indicators), `CategoryBarsCard`, `TopContributorsCard`, `/risk` Risk Breakdown & Audit page with hand-checkable `ShowTheMathPanel`, `/settings` Category Weight Editor & manual Fed/Valuation inputs + masked server key status, and ordinal percentile/score contribution strips on `IndicatorTileCard`.
+- **Tests:** Added unit tests for normalization, thresholds, velocity deciles, missing data & low-confidence halving, confluence, multi-decade CAPE percentile merging, `parseFredPublicCsv`, SPY ERP fallback, and weight persistence; expanded Playwright E2E coverage across `/`, `/risk`, and `/settings`.
+
 ## [0.2.0] - 2026-11-25 (Phase 1: Data Layer, Live Market Feeds, Design Upgrade & Indicators)
 ### Added
 - Expanded Drizzle SQLite schema (`series`, `series_points` composite PK for idempotent upserts, `raw_responses`, `provider_health`) and added `npm run backfill` CLI (`scripts/backfill-history.ts`).

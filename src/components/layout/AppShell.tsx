@@ -336,13 +336,10 @@ export function AppShell({
                 <span>DEMO mode active (no live keys needed)</span>
               </span>
             ) : !appMode.hasFredKey ? (
-              <Link
-                href="/health"
-                className="flex items-center gap-1 font-medium text-amber-700 underline underline-offset-2 hover:opacity-80 dark:text-amber-300"
-              >
+              <span className="text-muted-foreground flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Yahoo/CBOE/Shiller live • Add FRED_API_KEY for Fed macro</span>
-              </Link>
+                <span>Market quotes 15m delayed • FRED via official public CSV</span>
+              </span>
             ) : (
               <span className="text-muted-foreground flex items-center gap-1">
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />

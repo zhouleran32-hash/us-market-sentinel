@@ -61,8 +61,8 @@ describe("idempotent ingestion, missing-key degradation, and derived math", () =
     }
   });
 
-  it("degrades gracefully with N/A and key_missing when FRED_API_KEY is absent", async () => {
-    const fred = new FredMacroProvider("");
+  it("degrades gracefully with N/A and key_missing when FRED_API_KEY and fallback are disabled", async () => {
+    const fred = new FredMacroProvider("", false);
     const result = await fred.fetchWithAudit(["BAMLH0A0HYM2"]);
     expect(result.payloads).toEqual([]);
     expect(result.errors[0]).toContain("FRED_API_KEY");
@@ -119,6 +119,7 @@ describe("idempotent ingestion, missing-key degradation, and derived math", () =
       ["fred:WTREGEN", [{ observedAt: "2026-11-20T00:00:00.000Z", value: 800 }]],
       ["fred:RRPONTSYD", [{ observedAt: "2026-11-20T00:00:00.000Z", value: 200 }]],
       ["fred:DGS10", [{ observedAt: "2026-11-20T00:00:00.000Z", value: 4.0 }]],
+      ["yahoo:SPY_TRAILING_PE", [{ observedAt: "2026-11-25T00:00:00.000Z", value: 25 }]],
     ]);
     const derived = computeAllDerivedPayloads(store, { value: 20, asOfDate: "2026-11-25" });
     const netLiq = derived.find((d) => d.seriesId === "derived:NET_LIQUIDITY");
@@ -127,6 +128,11 @@ describe("idempotent ingestion, missing-key degradation, and derived math", () =
     expect(netLiq?.points.at(-1)?.value).toBe(6000);
     // 100/20 = 5.0% earnings yield minus 4.0% 10Y yield = 1.0%
     expect(erp?.points.at(-1)?.value).toBe(1);
+
+    // Without manual Forward P/E, fallback to SPY Trailing P/E (100/25 - 4.0 = 0.0%)
+    const fallbackDerived = computeAllDerivedPayloads(store, null);
+    const fallbackErp = fallbackDerived.find((d) => d.seriesId === "derived:EQUITY_RISK_PREMIUM");
+    expect(fallbackErp?.points.at(-1)?.value).toBe(0);
   });
 
   it("redacts API keys and tokens from audit URLs", () => {

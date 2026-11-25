@@ -40,9 +40,9 @@ Open `.env.local` in a text editor and update these two lines at the top:
 
 _(You do **not** need any market-data or AI API keys to run in `DEMO` mode.)_
 
-### 4. (Optional) Add your free FRED API key for Fed credit & macro data
+### 4. Zero-Key Live Feeds (+ Optional `FRED_API_KEY`)
 
-Yahoo Finance (15m delayed), CBOE volatility, Robert Shiller CAPE, and SSGA SPY holdings run live with **zero API keys**. To populate Federal Reserve credit spreads, Treasury curves, labor, and liquidity series, get a free key at [fred.stlouisfed.org](https://fred.stlouisfed.org/) and set `FRED_API_KEY=` in `.env.local`.
+All core data sources now work **without API keys**: Yahoo Finance (15m delayed), CBOE volatility, Robert Shiller CAPE (1871+), SSGA SPY concentration, and Federal Reserve macro/credit series via official `fredgraph.csv` public endpoints (`35/35` series). Optionally add a free `FRED_API_KEY` from [fred.stlouisfed.org](https://fred.stlouisfed.org/) in `.env.local` to use the JSON API directly.
 
 ### 5. Load initial historical data (optional, or click "Sync Live Data" in the app)
 
@@ -81,4 +81,5 @@ _(To test offline with frozen sample fixtures instead, set `APP_MODE=demo` in `.
 
 - **Phase 0 (Complete):** Project scaffold, SQLite + Drizzle, single-user password lock, HKT/ET market hours & NYSE calendar, DEMO mode fixture, and 14-page app shell.
 - **Phase 1 (Complete):** Live Yahoo, CBOE, Shiller, SSGA, SEC EDGAR, and FRED adapters with fallbacks, circuit breakers, idempotent SQLite storage, scheduler, TradingView & Recharts visualizations, `/indicators`, and `/health`.
-- **Phases 2–7:** Risk engine, historical analogs & probability calibration, scenarios & Stress Lab, news intelligence, opportunities & Payoff Lab, alerts & hosting.
+- **Phase 2 (Complete):** Full 0–10 Crash-Risk Engine (`/src/config/indicators.ts`, `/src/lib/risk/`), 9 risk pillars, normalization/velocity/missing-data/confluence/relief scoring, SQLite `snapshots` history, Dashboard Hero Gauge & What-Changed Waterfall, `/risk` Risk Breakdown with reproducible "Show the Math" audit panel, and `/settings` Category Weight Editor with presets and persistence.
+- **Phases 3–7:** Historical analogs & probability calibration, scenarios & Stress Lab, news intelligence, opportunities & Payoff Lab, alerts & hosting.

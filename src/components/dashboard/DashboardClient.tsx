@@ -12,16 +12,22 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { MarketTimeSeriesChart } from "@/components/charts/MarketTimeSeriesChart";
+import { RiskHeroGauge } from "@/components/charts/RiskHeroGauge";
 import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
+import { CategoryBarsCard } from "@/components/risk/CategoryBarsCard";
+import { TopContributorsCard } from "@/components/risk/TopContributorsCard";
+import { WhatChangedWaterfall } from "@/components/risk/WhatChangedWaterfall";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
+import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface DashboardClientProps {
   initialTiles: IndicatorTileView[];
+  initialRisk: RiskDashboardPayload;
   initialMode: AppOperatingMode;
   initialHasFredKey: boolean;
   timezone: DisplayTimezone;
@@ -30,12 +36,14 @@ interface DashboardClientProps {
 
 export function DashboardClient({
   initialTiles,
+  initialRisk,
   initialMode,
   initialHasFredKey,
   timezone,
   watchlistPreview,
 }: DashboardClientProps) {
   const [tiles, setTiles] = React.useState<IndicatorTileView[]>(initialTiles);
+  const [risk, setRisk] = React.useState<RiskDashboardPayload>(initialRisk);
   const [syncing, setSyncing] = React.useState(false);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
   const [chartRefresh, setChartRefresh] = React.useState(0);
@@ -43,21 +51,28 @@ export function DashboardClient({
   const pulseTiles = tiles.filter((t) => t.isDashboardPulse);
   const populatedCount = tiles.filter((t) => t.value !== null).length;
 
-  const reloadIndicators = React.useCallback(async () => {
-    const res = await fetch("/api/indicators", { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as { tiles: IndicatorTileView[] };
+  const reloadAll = React.useCallback(async () => {
+    const [indRes, riskRes] = await Promise.all([
+      fetch("/api/indicators", { cache: "no-store" }),
+      fetch("/api/risk", { cache: "no-store" }),
+    ]);
+    if (indRes.ok) {
+      const json = (await indRes.json()) as { tiles: IndicatorTileView[] };
       setTiles(json.tiles);
+    }
+    if (riskRes.ok) {
+      const json = (await riskRes.json()) as RiskDashboardPayload;
+      setRisk(json);
     }
   }, []);
 
   React.useEffect(() => {
     if (initialMode === "DEMO") return;
     const timer = window.setInterval(() => {
-      void reloadIndicators();
+      void reloadAll();
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [initialMode, reloadIndicators]);
+  }, [initialMode, reloadAll]);
 
   async function handleSyncNow() {
     setSyncing(true);
@@ -78,8 +93,10 @@ export function DashboardClient({
         return;
       }
       const totalPts = json.outcomes?.reduce((acc, item) => acc + item.pointsUpserted, 0) ?? 0;
-      setSyncMessage(`Synced ${totalPts.toLocaleString("en-US")} data points across active feeds.`);
-      await reloadIndicators();
+      setSyncMessage(
+        `Synced ${totalPts.toLocaleString("en-US")} data points & updated risk score.`
+      );
+      await reloadAll();
       setChartRefresh((n) => n + 1);
     } catch {
       setSyncMessage("Network error during live sync. Please try again.");
@@ -98,8 +115,8 @@ export function DashboardClient({
             {initialMode === "DEMO"
               ? " from bundled DEMO fixtures."
               : initialHasFredKey
-                ? " from live market, CBOE, Shiller, SSGA, and FRED feeds."
-                : " from live Yahoo, CBOE, Shiller, and SSGA feeds (add FRED_API_KEY for Fed credit & macro)."}
+                ? " from live market, CBOE, Shiller, SSGA, and FRED API feeds."
+                : " from live Yahoo, CBOE, Shiller, SSGA, and official FRED public CSV feeds."}
           </p>
         </div>
 
@@ -113,6 +130,13 @@ export function DashboardClient({
               <span>{syncing ? "Syncing Feeds..." : "Sync Live Data"}</span>
             </Button>
           ) : null}
+          <Link
+            href="/risk"
+            className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-sm font-medium transition-colors"
+          >
+            <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+            <span>Risk Breakdown</span>
+          </Link>
           <Link
             href="/indicators"
             className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-sm font-medium transition-colors"
@@ -135,62 +159,85 @@ export function DashboardClient({
         </div>
       ) : null}
 
-      {/* Interactive Market Chart + Risk Score Preview */}
+      {/* Row 1: Primary Time-Series Chart + Hero Risk Gauge */}
       <section
-        aria-label="Primary market chart and risk summary"
+        aria-label="Primary market chart and composite crash-risk gauge"
         className="grid gap-4 lg:grid-cols-12"
       >
         <MarketTimeSeriesChart refreshSignal={chartRefresh} />
 
-        <div className="flex flex-col gap-4 lg:col-span-4">
-          <Card className="flex-1">
-            <CardHeader>
+        <div className="lg:col-span-4">
+          <RiskHeroGauge risk={risk} />
+        </div>
+      </section>
+
+      {/* Row 2: What Changed Waterfall + 9 Risk Pillar Bars */}
+      <section
+        aria-label="Risk attribution waterfall and category pillar breakdown"
+        className="grid gap-4 lg:grid-cols-12"
+      >
+        <div className="lg:col-span-6">
+          <WhatChangedWaterfall risk={risk} />
+        </div>
+        <div className="lg:col-span-6">
+          <CategoryBarsCard
+            categories={risk.current.categories}
+            confluenceAdj={risk.current.confluenceAdj}
+            reliefAdj={risk.current.reliefAdj}
+          />
+        </div>
+      </section>
+
+      {/* Row 3: Top 5 Risk Contributors + Probabilities Preview & Watchlist */}
+      <section
+        aria-label="Top risk contributors, calibrated probabilities status, and watchlist"
+        className="grid gap-4 lg:grid-cols-12"
+      >
+        <div className="lg:col-span-7">
+          <TopContributorsCard indicators={risk.current.indicators} />
+        </div>
+
+        <div className="flex flex-col gap-4 lg:col-span-5">
+          <Card>
+            <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2">
-                  <ShieldAlert className="h-4 w-4 text-amber-500" aria-hidden="true" />
-                  <span>Composite Risk Score</span>
-                </CardTitle>
-                <Badge variant="outline">Phase 2</Badge>
+                <CardTitle className="text-base">Calibrated Drawdown Odds</CardTitle>
+                <Badge variant="outline">Phase 3</Badge>
               </div>
               <CardDescription>
-                Transparent 0–10 composite across 9 macro, credit, valuation, volatility, and trend
-                categories.
+                Historical base-rate drawdown probabilities unlock with the 1990+ Core model
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="bg-muted/50 flex items-baseline justify-between rounded-lg border p-4">
-                <div>
-                  <div className="font-mono text-3xl font-semibold tabular-nums">N/A</div>
-                  <div className="text-muted-foreground mt-1 text-xs">
-                    Risk scoring engine unlocks in Phase 2
-                  </div>
-                </div>
-                <Badge variant="warning">Scoring Pending</Badge>
+            <CardContent className="space-y-2 text-xs">
+              <div className="flex items-center justify-between border-b pb-1.5">
+                <span className="text-muted-foreground">P(≥10% drop in 3m)</span>
+                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
               </div>
-
-              <div className="space-y-2 border-t pt-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">P(≥10% drop in 3m)</span>
-                  <span className="font-mono">Phase 3</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">P(≥20% drop in 6m)</span>
-                  <span className="font-mono">Phase 3</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-muted-foreground">P(≥30% drop in 12m)</span>
-                  <span className="font-mono">Phase 3</span>
-                </div>
+              <div className="flex items-center justify-between border-b pb-1.5">
+                <span className="text-muted-foreground">P(≥20% drop in 6m)</span>
+                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">P(≥30% drop in 12m)</span>
+                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="flex items-center gap-2 text-sm">
-                <TrendingUp className="h-4 w-4 text-sky-500" aria-hidden="true" />
-                <span>Tracked Watchlist</span>
-              </CardTitle>
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <TrendingUp className="h-4 w-4 text-sky-500" aria-hidden="true" />
+                  <span>Tracked Watchlist</span>
+                </CardTitle>
+                <Link
+                  href="/settings"
+                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
+                >
+                  Settings
+                </Link>
+              </div>
             </CardHeader>
             <CardContent className="flex flex-wrap gap-1.5">
               {watchlistPreview.map((symbol) => (
@@ -203,7 +250,7 @@ export function DashboardClient({
         </div>
       </section>
 
-      {/* Key Market & Credit Pulse Grid */}
+      {/* Row 4: Key Market & Credit Pulse Grid */}
       <section aria-label="Live market pulse indicators" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-base font-semibold">
@@ -226,7 +273,7 @@ export function DashboardClient({
         </div>
       </section>
 
-      {/* Clean Secondary Status Row */}
+      {/* Row 5: Secondary Status Row */}
       <section
         aria-label="Data pipeline and upcoming modules"
         className="grid gap-4 md:grid-cols-2"
@@ -259,11 +306,11 @@ export function DashboardClient({
                 <GitBranch className="h-4 w-4 text-sky-500" aria-hidden="true" />
                 <span>Next Build Milestones</span>
               </CardTitle>
-              <Badge variant="outline">Phases 2–7</Badge>
+              <Badge variant="outline">Phases 3–7</Badge>
             </div>
             <CardDescription>
-              Phase 2 unlocks the 0–10 composite risk score and math waterfall; Phase 3 adds
-              1871+/1950+ crash analogs and calibrated drawdown probabilities.
+              Phase 3 adds 1871+/1950+ crash episodes, historical analogs (&ldquo;Are conditions
+              similar?&rdquo;), and calibrated drawdown probability cards.
             </CardDescription>
           </CardHeader>
         </Card>

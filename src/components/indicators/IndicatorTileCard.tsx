@@ -39,6 +39,21 @@ function formatDelta(val: number | null, unit: string): string {
   return `${sign}${val.toFixed(2)}`;
 }
 
+function formatOrdinal(n: number): string {
+  const mod100 = n % 100;
+  if (mod100 >= 11 && mod100 <= 13) return `${n}th`;
+  switch (n % 10) {
+    case 1:
+      return `${n}st`;
+    case 2:
+      return `${n}nd`;
+    case 3:
+      return `${n}rd`;
+    default:
+      return `${n}th`;
+  }
+}
+
 export function IndicatorTileCard({
   tile,
   timezone,
@@ -139,6 +154,29 @@ export function IndicatorTileCard({
             <span className="font-mono tabular-nums">{formatDelta(tile.change1m, tile.unit)}</span>
           </div>
         </div>
+
+        {tile.risk ? (
+          <div className="bg-muted/30 grid grid-cols-3 gap-1 rounded-lg border px-2.5 py-1.5 text-[11px]">
+            <div>
+              <span className="text-muted-foreground block">Pct Rank</span>
+              <span className="font-mono tabular-nums">
+                {tile.risk.percentilePct !== null ? formatOrdinal(tile.risk.percentilePct) : "—"}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">Score Pts</span>
+              <span className="font-mono tabular-nums">
+                +{tile.risk.contributionPts.toFixed(3)}
+              </span>
+            </div>
+            <div>
+              <span className="text-muted-foreground block">Warn / Dng</span>
+              <span className="font-mono tabular-nums">
+                {tile.risk.warning} / {tile.risk.danger}
+              </span>
+            </div>
+          </div>
+        ) : null}
 
         <IndicatorSparkline data={tile.sparkline} unit={tile.unit} label={tile.label} />
 

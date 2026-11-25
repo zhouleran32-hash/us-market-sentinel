@@ -6,6 +6,7 @@ import {
   loadAllSeriesPointsMap,
 } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
+import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
 
 export async function GET() {
   const appMode = getAppMode();
@@ -13,9 +14,11 @@ export async function GET() {
 
   const pointsMap = appMode.mode === "DEMO" ? buildDemoSeriesMap() : loadAllSeriesPointsMap();
 
-  const tiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
+  const baseTiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
   });
+  const riskPayload = getRiskDashboardPayload();
+  const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return NextResponse.json({
     mode: appMode.mode,

@@ -252,8 +252,13 @@ export function computeAllDerivedPayloads(
   add("derived:CORE_PCE_YOY", computeMonthlyYoY(get("fred:PCEPILFE")).slice(-120));
 
   // 11. Equity Risk Premium = (100 / Forward P/E) - 10Y Treasury Yield
-  if (manualForwardPe && manualForwardPe.value > 0) {
-    const earningsYieldPct = 100 / manualForwardPe.value;
+  // Uses manual Forward P/E if entered; otherwise falls back to live SPY Trailing P/E proxy.
+  const spyTrailingPe = get("yahoo:SPY_TRAILING_PE").at(-1)?.value ?? null;
+  const effectivePe =
+    manualForwardPe && manualForwardPe.value > 0 ? manualForwardPe.value : spyTrailingPe;
+
+  if (effectivePe && effectivePe > 0) {
+    const earningsYieldPct = 100 / effectivePe;
     const tenYear = get("fred:DGS10").length > 0 ? get("fred:DGS10") : get("yahoo:^TNX");
     const erpPoints = tenYear.slice(-120).map((pt) => ({
       observedAt: pt.observedAt,

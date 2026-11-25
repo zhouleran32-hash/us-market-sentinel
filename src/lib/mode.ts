@@ -56,7 +56,7 @@ export function getAppMode(env: Record<string, string | undefined> = process.env
       mode: "LIVE",
       hasFredKey: false,
       reason:
-        "Live Yahoo, CBOE, Shiller & SSGA feeds active. Add FRED_API_KEY in .env.local for Fed credit & macro series.",
+        "Live Yahoo, CBOE, Shiller, SSGA & official FRED public CSV feeds active (add FRED_API_KEY optionally for JSON API).",
     };
   }
 

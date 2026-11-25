@@ -67,6 +67,48 @@ export function parseFredObservationsPayload(
   return points;
 }
 
+export function parseFredPublicCsv(
+  csvText: string,
+  meta: SeriesCatalogEntry,
+  observationStart?: string
+): NormalizedPoint[] {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0);
+  if (lines.length < 2) {
+    throw new Error(`FRED CSV for ${meta.externalId} contained no rows.`);
+  }
+
+  const header = lines[0]!.split(",").map((h) => h.trim().toLowerCase());
+  if (!header[0]?.includes("date")) {
+    throw new Error(`FRED CSV for ${meta.externalId} missing date header.`);
+  }
+
+  const points: NormalizedPoint[] = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = lines[i]!.split(",");
+    const dateStr = cols[0]?.trim();
+    const valStr = cols[1]?.trim();
+    if (!dateStr || !valStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+    if (observationStart && dateStr < observationStart) continue;
+    if (valStr === ".") continue;
+
+    const rawNum = Number(valStr);
+    if (!Number.isFinite(rawNum)) continue;
+    const converted = convertFredValue(rawNum, meta.transform);
+    if (converted < meta.sanityRange.min || converted > meta.sanityRange.max) continue;
+
+    points.push({
+      observedAt: `${dateStr}T00:00:00.000Z`,
+      value: converted,
+      rawUnit: meta.rawUnit,
+    });
+  }
+
+  return points;
+}
+
 export interface FredFetchBatchResult {
   payloads: NormalizedSeriesPayload[];
   rawCaptures: Array<{
@@ -77,12 +119,17 @@ export interface FredFetchBatchResult {
     errorMessage?: string;
   }>;
   errors: string[];
+  usedPublicCsvFallback: boolean;
 }
 
 export class FredMacroProvider implements MacroProvider {
   readonly name = "fred" as const;
 
-  constructor(private readonly apiKey: string | undefined = process.env.FRED_API_KEY) {}
+  constructor(
+    private readonly apiKey: string | undefined = process.env.FRED_API_KEY,
+    private readonly allowPublicCsvFallback: boolean = process.env
+      .FRED_ALLOW_PUBLIC_CSV_FALLBACK !== "false"
+  ) {}
 
   isConfigured(): boolean {
     return Boolean(this.apiKey && this.apiKey.trim().length > 0);
@@ -100,11 +147,13 @@ export class FredMacroProvider implements MacroProvider {
     seriesIds: string[] = FRED_SERIES_IDS,
     lookbackYears = 5
   ): Promise<FredFetchBatchResult> {
-    if (!this.isConfigured()) {
+    const hasKey = this.isConfigured();
+    if (!hasKey && !this.allowPublicCsvFallback) {
       return {
         payloads: [],
         rawCaptures: [],
         errors: ["FRED_API_KEY is not set in .env.local."],
+        usedPublicCsvFallback: false,
       };
     }
 
@@ -115,8 +164,8 @@ export class FredMacroProvider implements MacroProvider {
     const payloads: NormalizedSeriesPayload[] = [];
     const rawCaptures: FredFetchBatchResult["rawCaptures"] = [];
     const errors: string[] = [];
+    let usedPublicCsvFallback = false;
 
-    // Fetch modestly concurrently (3 at a time) to respect FRED's rate limit.
     const batchSize = 3;
     for (let i = 0; i < seriesIds.length; i += batchSize) {
       const slice = seriesIds.slice(i, i + batchSize);
@@ -126,62 +175,95 @@ export class FredMacroProvider implements MacroProvider {
           const meta = SERIES_MAP.get(catalogId);
           if (!meta) return null;
 
-          const url = new URL("https://api.stlouisfed.org/fred/series/observations");
-          url.searchParams.set("series_id", externalId);
-          url.searchParams.set("api_key", this.apiKey!.trim());
-          url.searchParams.set("file_type", "json");
-          url.searchParams.set("observation_start", observationStart);
-          url.searchParams.set("sort_order", "asc");
+          // Primary: Official FRED JSON API when FRED_API_KEY is present
+          if (hasKey) {
+            const url = new URL("https://api.stlouisfed.org/fred/series/observations");
+            url.searchParams.set("series_id", externalId);
+            url.searchParams.set("api_key", this.apiKey!.trim());
+            url.searchParams.set("file_type", "json");
+            url.searchParams.set("observation_start", observationStart);
+            url.searchParams.set("sort_order", "asc");
 
-          const res = await fetchWithRetry(url.toString(), { timeoutMs: 12_000, retries: 2 });
-          if (!res.ok) {
-            rawCaptures.push({
-              endpoint: res.sanitizedUrl,
-              seriesId: catalogId,
-              statusCode: res.status,
-              payloadText: res.text.slice(0, 2000),
-              errorMessage: res.error,
-            });
-            errors.push(`${externalId}: ${res.error ?? `HTTP ${res.status}`}`);
-            return null;
+            const res = await fetchWithRetry(url.toString(), { timeoutMs: 12_000, retries: 2 });
+            if (res.ok) {
+              try {
+                const json: unknown = JSON.parse(res.text);
+                const points = parseFredObservationsPayload(json, meta);
+                rawCaptures.push({
+                  endpoint: res.sanitizedUrl,
+                  seriesId: catalogId,
+                  statusCode: res.status,
+                  payloadText: res.text.slice(0, 3000),
+                });
+                return {
+                  seriesId: meta.seriesId,
+                  provider: meta.provider,
+                  externalId: meta.externalId,
+                  name: meta.name,
+                  category: meta.category,
+                  unit: meta.unit,
+                  frequency: meta.frequency,
+                  sourceName: meta.sourceName,
+                  sourceUrl: meta.sourceUrl,
+                  isDelayed: meta.isDelayed,
+                  lastVerifiedAt: meta.lastVerifiedAt,
+                  points,
+                } satisfies NormalizedSeriesPayload;
+              } catch (err) {
+                const msg = err instanceof Error ? err.message : "Invalid FRED JSON";
+                errors.push(`${externalId}: ${msg}`);
+              }
+            }
           }
 
-          try {
-            const json: unknown = JSON.parse(res.text);
-            const points = parseFredObservationsPayload(json, meta);
-            rawCaptures.push({
-              endpoint: res.sanitizedUrl,
-              seriesId: catalogId,
-              statusCode: res.status,
-              payloadText: res.text.slice(0, 4000),
-            });
+          // Fallback: Official FRED public fredgraph.csv endpoint (no key needed)
+          if (this.allowPublicCsvFallback) {
+            usedPublicCsvFallback = true;
+            const csvUrl = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${encodeURIComponent(externalId)}`;
+            const csvRes = await fetchWithRetry(csvUrl, { timeoutMs: 12_000, retries: 1 });
+            if (!csvRes.ok || csvRes.text.trim().startsWith("<")) {
+              const msg = csvRes.error ?? `HTTP ${csvRes.status}`;
+              rawCaptures.push({
+                endpoint: csvRes.sanitizedUrl,
+                seriesId: catalogId,
+                statusCode: csvRes.status,
+                payloadText: csvRes.text.slice(0, 1000),
+                errorMessage: msg,
+              });
+              errors.push(`${externalId}: ${msg}`);
+              return null;
+            }
 
-            return {
-              seriesId: meta.seriesId,
-              provider: meta.provider,
-              externalId: meta.externalId,
-              name: meta.name,
-              category: meta.category,
-              unit: meta.unit,
-              frequency: meta.frequency,
-              sourceName: meta.sourceName,
-              sourceUrl: meta.sourceUrl,
-              isDelayed: meta.isDelayed,
-              lastVerifiedAt: meta.lastVerifiedAt,
-              points,
-            } satisfies NormalizedSeriesPayload;
-          } catch (err) {
-            const msg = err instanceof Error ? err.message : "Invalid FRED JSON";
-            rawCaptures.push({
-              endpoint: res.sanitizedUrl,
-              seriesId: catalogId,
-              statusCode: res.status,
-              payloadText: res.text.slice(0, 2000),
-              errorMessage: msg,
-            });
-            errors.push(`${externalId}: ${msg}`);
-            return null;
+            try {
+              const points = parseFredPublicCsv(csvRes.text, meta, observationStart);
+              rawCaptures.push({
+                endpoint: csvRes.sanitizedUrl,
+                seriesId: catalogId,
+                statusCode: csvRes.status,
+                payloadText: csvRes.text.slice(0, 1500),
+              });
+              return {
+                seriesId: meta.seriesId,
+                provider: meta.provider,
+                externalId: meta.externalId,
+                name: meta.name,
+                category: meta.category,
+                unit: meta.unit,
+                frequency: meta.frequency,
+                sourceName: `${meta.sourceName} CSV`,
+                sourceUrl: meta.sourceUrl,
+                isDelayed: false,
+                lastVerifiedAt: meta.lastVerifiedAt,
+                points,
+              } satisfies NormalizedSeriesPayload;
+            } catch (err) {
+              const msg = err instanceof Error ? err.message : "Invalid FRED CSV";
+              errors.push(`${externalId}: ${msg}`);
+              return null;
+            }
           }
+
+          return null;
         })
       );
 
@@ -190,6 +272,6 @@ export class FredMacroProvider implements MacroProvider {
       }
     }
 
-    return { payloads, rawCaptures, errors };
+    return { payloads, rawCaptures, errors, usedPublicCsvFallback };
   }
 }

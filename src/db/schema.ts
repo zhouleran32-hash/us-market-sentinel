@@ -81,3 +81,23 @@ export type SeriesRow = typeof series.$inferSelect;
 export type SeriesPointRow = typeof seriesPoints.$inferSelect;
 export type RawResponseRow = typeof rawResponses.$inferSelect;
 export type ProviderHealthRow = typeof providerHealth.$inferSelect;
+
+/**
+ * Daily & latest computed composite risk snapshots (Phase 2+).
+ * Keyed by YYYY-MM-DD observation date for idempotent upserts and fast deltas.
+ */
+export const snapshots = sqliteTable("snapshots", {
+  asOfDate: text("as_of_date").primaryKey(),
+  capturedAtUtc: text("captured_at_utc").notNull(),
+  quantScore: real("quant_score").notNull(),
+  newsOverlay: real("news_overlay").notNull().default(0),
+  compositeScore: real("composite_score").notNull(),
+  band: text("band").notNull(),
+  confluenceAdj: real("confluence_adj").notNull().default(0),
+  reliefAdj: real("relief_adj").notNull().default(0),
+  categoryScoresJson: text("category_scores_json").notNull(),
+  indicatorDetailsJson: text("indicator_details_json").notNull(),
+  weightsJson: text("weights_json").notNull(),
+});
+
+export type SnapshotRow = typeof snapshots.$inferSelect;

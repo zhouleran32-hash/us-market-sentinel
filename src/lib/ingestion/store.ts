@@ -54,6 +54,14 @@ export interface IndicatorTileView {
     whyItMatters: string;
     historicalContext: string;
   };
+  risk?: {
+    percentilePct: number | null;
+    contributionPts: number;
+    rawRisk01: number | null;
+    warning: number;
+    danger: number;
+    direction: "higher_riskier" | "lower_riskier";
+  };
 }
 
 /** Seed series catalog definitions into SQLite so foreign keys and /health always see every series. */

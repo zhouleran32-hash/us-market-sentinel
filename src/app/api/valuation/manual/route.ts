@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getManualValuationInputs, saveManualValuationInputs } from "@/lib/ingestion/store";
 import { recomputeAndSaveDerivedSeries } from "@/lib/ingestion/sync";
+import { computeAndSaveRiskSnapshot } from "@/lib/risk/snapshots";
 
 const ManualValuationSchema = z.object({
   forwardPe: z.number().min(5).max(80).nullable(),
@@ -38,6 +39,7 @@ export async function POST(req: NextRequest) {
     nextFedMoveOddsNote: parsed.data.nextFedMoveOddsNote ?? null,
   });
   recomputeAndSaveDerivedSeries();
+  computeAndSaveRiskSnapshot();
 
   return NextResponse.json({ ok: true, inputs: saved });
 }

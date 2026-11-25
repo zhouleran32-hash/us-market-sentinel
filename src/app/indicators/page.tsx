@@ -8,6 +8,7 @@ import {
 } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
 import { getUiPreferences } from "@/lib/preferences";
+import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,11 @@ export default async function IndicatorsPage() {
   const appMode = getAppMode();
   const manual = getManualValuationInputs();
   const pointsMap = appMode.mode === "DEMO" ? buildDemoSeriesMap() : loadAllSeriesPointsMap();
-  const tiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
+  const baseTiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
   });
+  const riskPayload = getRiskDashboardPayload();
+  const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
     <ShellPageWrapper>

@@ -98,6 +98,32 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
     expect(hasOverflow, `Horizontal overflow on ${route.href}`).toBe(false);
   }
 
+  // Verify Phase 2 Dashboard hero gauge, waterfall, category bars & Top 5 contributors
+  await page.goto("/");
+  await expect(page.getByText("Composite Crash Risk")).toBeVisible();
+  await expect(page.getByText("What Changed Waterfall")).toBeVisible();
+  await expect(page.getByText("9 Risk Pillars (0–10)")).toBeVisible();
+  await expect(page.getByText("Top 5 Risk Contributors")).toBeVisible();
+  await page.getByRole("tab", { name: "Since Last Week" }).click();
+  await page.getByRole("tab", { name: "Since Yesterday" }).click();
+
+  // Verify Phase 2 /risk and Show the Math reproducible table
+  await page.goto("/risk");
+  await expect(page.getByRole("heading", { level: 1, name: /Risk Breakdown/i })).toBeVisible();
+  await expect(page.getByText("Show the Math (Reproducible Audit)")).toBeVisible();
+  await expect(page.getByText(/Sum of All Indicator Contributions/i)).toBeVisible();
+
+  // Verify Phase 2 /settings weight editor changes score and persists across reload
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { level: 1, name: /Settings/i })).toBeVisible();
+  await page.getByRole("button", { name: "Aggressive / Tactical" }).click();
+  await expect(page.getByText(/Aggressive \/ Tactical saved\./i)).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Credit and Financing weight percentage")).toHaveValue("16");
+  await expect(page.getByLabel("Trend and Momentum weight percentage")).toHaveValue("20");
+  await page.getByRole("button", { name: "Reset Defaults" }).click();
+  await expect(page.getByText(/Default weights reset saved\./i)).toBeVisible();
+
   // Verify Phase 1 /indicators interactive search and Explain popover in DEMO mode
   await page.goto("/indicators");
   await expect(page.getByRole("heading", { level: 1, name: "Indicators" })).toBeVisible();

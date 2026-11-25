@@ -567,6 +567,23 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
   ...["XLK", "XLF", "XLE", "XLV", "XLY", "XLP", "XLI", "XLB", "XLU", "XLRE", "XLC"].map((sym) =>
     yahooEntry(sym, `SPDR Sector ETF (${sym})`, "Breadth", "USD", { min: 5, max: 2_000 })
   ),
+  {
+    seriesId: "yahoo:SPY_TRAILING_PE",
+    provider: "yahoo",
+    externalId: "SPY_TRAILING_PE",
+    name: "SPY Trailing P/E Ratio (Valuation Proxy)",
+    category: "Valuation",
+    unit: "x",
+    rawUnit: "x",
+    transform: "none",
+    frequency: "daily",
+    sourceName: "Yahoo Finance (SPY Quote)",
+    sourceUrl: "https://finance.yahoo.com/quote/SPY",
+    isDelayed: true,
+    sanityRange: { min: 5, max: 100 },
+    lastVerifiedAt: LAST_ENDPOINT_AUDIT_DATE,
+    staleAfterHours: 96,
+  },
 
   // --- CBOE Volatility History ---
   {
@@ -658,15 +675,15 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
     seriesId: "cboe:PUT_CALL",
     provider: "cboe",
     externalId: "PUT_CALL",
-    name: "CBOE Total Put/Call Ratio",
+    name: "SPY / Market Put-Call Volume Ratio",
     category: "Volatility and Market Structure",
     unit: "ratio",
     rawUnit: "ratio",
     transform: "none",
     frequency: "daily",
-    sourceName: "CBOE Market Statistics",
-    sourceUrl: "https://www.cboe.com/us/options/market_statistics/",
-    isDelayed: false,
+    sourceName: "Yahoo SPY Options Volume",
+    sourceUrl: "https://finance.yahoo.com/quote/SPY/options",
+    isDelayed: true,
     sanityRange: { min: 0.2, max: 3.0 },
     lastVerifiedAt: LAST_ENDPOINT_AUDIT_DATE,
     staleAfterHours: 96,
@@ -970,9 +987,9 @@ export const SERIES_MAP = new Map<string, SeriesCatalogEntry>(
   SERIES_CATALOG.map((item) => [item.seriesId, item])
 );
 
-export const YAHOO_MARKET_SYMBOLS = SERIES_CATALOG.filter((s) => s.provider === "yahoo").map(
-  (s) => s.externalId
-);
+export const YAHOO_MARKET_SYMBOLS = SERIES_CATALOG.filter(
+  (s) => s.provider === "yahoo" && s.externalId !== "SPY_TRAILING_PE"
+).map((s) => s.externalId);
 
 export const FRED_SERIES_IDS = SERIES_CATALOG.filter((s) => s.provider === "fred").map(
   (s) => s.externalId
@@ -1337,14 +1354,15 @@ export const INDICATOR_TILES: IndicatorTileSpec[] = [
   {
     id: "put_call",
     seriesId: "cboe:PUT_CALL",
-    label: "CBOE Total Put/Call Ratio",
+    label: "Options Put/Call Ratio (SPY Fallback)",
     category: "Volatility and Market Structure",
-    cadenceLabel: "Daily (Currently Blocked)",
+    cadenceLabel: "Intraday (15m delayed)",
     explain: {
-      definition: "Ratio of put option volume to call option volume on CBOE.",
+      definition:
+        "Ratio of put option volume to call option volume (computed from live SPY option chain volume while CBOE's static CSV is blocked).",
       whyItMatters: "Captures short-term hedging panic vs speculative call euphoria.",
       historicalContext:
-        "CBOE legacy static CSVs currently return 404/HTML; displays N/A honestly until a clean feed is wired.",
+        "Above 1.0 indicates heavy downside hedging; below 0.7 reflects strong call speculation.",
     },
   },
 

@@ -1,18 +1,75 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { SettingsClient, type MaskedKeyStatusItem } from "@/components/settings/SettingsClient";
+import { getManualValuationInputs } from "@/lib/ingestion/store";
+import { loadDemoSnapshot } from "@/lib/mode";
+import { getRiskDashboardPayload } from "@/lib/risk/snapshots";
+import { getCategoryWeights } from "@/lib/risk/weights";
+
+export const dynamic = "force-dynamic";
+
+function isEnvConfigured(keyName: string): boolean {
+  const val = process.env[keyName];
+  return Boolean(val && val.trim().length > 0);
+}
 
 export default function SettingsPage() {
+  const weights = getCategoryWeights();
+  const risk = getRiskDashboardPayload();
+  const manual = getManualValuationInputs();
+  const demoSnapshot = loadDemoSnapshot();
+
+  const maskedKeyStatus: MaskedKeyStatusItem[] = [
+    {
+      envVar: "FRED_API_KEY",
+      label: "St. Louis Fed FRED API",
+      configured: isEnvConfigured("FRED_API_KEY"),
+      fallbackNote: "Public fredgraph.csv fallback active when omitted",
+      requiredForCore: false,
+      statusLabel: "Public CSV Active",
+    },
+    {
+      envVar: "FINNHUB_API_KEY",
+      label: "Finnhub Market & News Fallback",
+      configured: isEnvConfigured("FINNHUB_API_KEY"),
+      fallbackNote: "Yahoo Finance primary; Finnhub optional fallback",
+      requiredForCore: false,
+      statusLabel: "Optional",
+    },
+    {
+      envVar: "GEMINI_API_KEY",
+      label: "Google Gemini Classifier & Briefings",
+      configured: isEnvConfigured("GEMINI_API_KEY"),
+      fallbackNote: "Used starting Phase 5 News & Briefings (keyword fallback supported)",
+      requiredForCore: false,
+      statusLabel: "Optional (Phase 5)",
+    },
+    {
+      envVar: "ANTHROPIC_API_KEY",
+      label: "Anthropic Claude Optional LLM",
+      configured: isEnvConfigured("ANTHROPIC_API_KEY"),
+      fallbackNote: "Alternative to Gemini in Phase 5",
+      requiredForCore: false,
+      statusLabel: "Optional (Phase 5)",
+    },
+    {
+      envVar: "TELEGRAM_BOT_TOKEN",
+      label: "Telegram Alert Bot",
+      configured: isEnvConfigured("TELEGRAM_BOT_TOKEN"),
+      fallbackNote: "Used starting Phase 7 Alerts",
+      requiredForCore: false,
+      statusLabel: "Optional (Phase 7)",
+    },
+  ];
+
   return (
-    <PhasePlaceholder
-      title="Settings"
-      description="Category weights, risk profile, API key status checks, watchlist, and JSON/CSV export."
-      phase={2}
-      specSection="2.12"
-      plannedFeatures={[
-        "Masked API key status indicators with server-side connection test buttons (keys never shown)",
-        "Editable category weights (Conservative, Balanced, Aggressive presets + reset)",
-        "Personal risk profile (risk capital vs reserved cash, max loss per trade, options Level 1/2)",
-        "Watchlist & news source toggles, LLM daily call budget, and SQLite backup / JSON / CSV export",
-      ]}
-    />
+    <ShellPageWrapper>
+      <SettingsClient
+        initialWeights={weights}
+        initialRisk={risk}
+        initialManual={manual}
+        maskedKeyStatus={maskedKeyStatus}
+        watchlistPreview={demoSnapshot.watchlistPreview}
+      />
+    </ShellPageWrapper>
   );
 }
