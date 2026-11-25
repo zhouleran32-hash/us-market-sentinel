@@ -1,19 +1,25 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { NewsClient } from "@/components/news/NewsClient";
+import { getAppMode } from "@/lib/mode";
+import { getNewsSettings, loadNewsDashboardPayload } from "@/lib/news/pipeline";
+import { getUiPreferences } from "@/lib/preferences";
 
-export default function NewsPage() {
+export const dynamic = "force-dynamic";
+
+export default async function NewsPage() {
+  const prefs = await getUiPreferences();
+  const appMode = getAppMode();
+  const payload = loadNewsDashboardPayload();
+  const settings = getNewsSettings();
+
   return (
-    <PhasePlaceholder
-      title="News Intelligence"
-      description="Deduplicated official and financial news feeds, capped score impact, and rising narrative tracker."
-      phase={5}
-      specSection="2.8"
-      plannedFeatures={[
-        "Fed, Treasury, BLS, BEA, SEC EDGAR 8-K, Google News RSS, and GDELT ingestion every 10 minutes",
-        "Deduplication with independent-source corroboration counts and editable source weights",
-        "Schema-validated LLM classification with keyword-lexicon fallback and prompt-injection defense",
-        "Bounded composite overlay (±0.75 cap total, ±0.25 per story) with instant on/off toggle",
-        "7-day vs 30-day narrative z-score tracker (e.g., AI financing stress, private credit)",
-      ]}
-    />
+    <ShellPageWrapper>
+      <NewsClient
+        initialPayload={payload}
+        initialSettings={settings}
+        initialMode={appMode.mode}
+        timezone={prefs.timezone}
+      />
+    </ShellPageWrapper>
   );
 }

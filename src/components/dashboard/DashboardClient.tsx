@@ -15,6 +15,8 @@ import { MarketTimeSeriesChart } from "@/components/charts/MarketTimeSeriesChart
 import { RiskHeroGauge } from "@/components/charts/RiskHeroGauge";
 import { ProbabilityCardsRow } from "@/components/dashboard/ProbabilityCardsRow";
 import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
+import { DailyBriefingCard } from "@/components/news/DailyBriefingCard";
+import { TopNewsCard } from "@/components/news/TopNewsCard";
 import { CategoryBarsCard } from "@/components/risk/CategoryBarsCard";
 import { TopContributorsCard } from "@/components/risk/TopContributorsCard";
 import { WhatChangedWaterfall } from "@/components/risk/WhatChangedWaterfall";
@@ -24,6 +26,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
+import type { NewsDashboardPayload } from "@/lib/news/types";
 import type { AnalogReport } from "@/lib/risk/analogs";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
@@ -36,6 +39,8 @@ interface DashboardClientProps {
   initialCalibration: CalibrationReport;
   initialAnalogs: AnalogReport;
   initialNearTerm: NearTermScenarioReport;
+  initialNews: NewsDashboardPayload;
+  initialNewsOverlayEnabled: boolean;
   initialMode: AppOperatingMode;
   initialHasFredKey: boolean;
   timezone: DisplayTimezone;
@@ -48,6 +53,8 @@ export function DashboardClient({
   initialCalibration,
   initialAnalogs,
   initialNearTerm,
+  initialNews,
+  initialNewsOverlayEnabled,
   initialMode,
   initialHasFredKey,
   timezone,
@@ -58,6 +65,9 @@ export function DashboardClient({
   const [calibration, setCalibration] = React.useState<CalibrationReport>(initialCalibration);
   const [analogs, setAnalogs] = React.useState<AnalogReport>(initialAnalogs);
   const [nearTerm, setNearTerm] = React.useState<NearTermScenarioReport>(initialNearTerm);
+  const [news, setNews] = React.useState<NewsDashboardPayload>(initialNews);
+  const [newsOverlayEnabled, setNewsOverlayEnabled] =
+    React.useState<boolean>(initialNewsOverlayEnabled);
   const [syncing, setSyncing] = React.useState(false);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
   const [chartRefresh, setChartRefresh] = React.useState(0);
@@ -66,11 +76,12 @@ export function DashboardClient({
   const populatedCount = tiles.filter((t) => t.value !== null).length;
 
   const reloadAll = React.useCallback(async () => {
-    const [indRes, riskRes, p3Res, p4Res] = await Promise.all([
+    const [indRes, riskRes, p3Res, p4Res, newsRes] = await Promise.all([
       fetch("/api/indicators", { cache: "no-store" }),
       fetch("/api/risk", { cache: "no-store" }),
       fetch("/api/methodology", { cache: "no-store" }),
       fetch("/api/scenarios", { cache: "no-store" }),
+      fetch("/api/news", { cache: "no-store" }),
     ]);
     if (indRes.ok) {
       const json = (await indRes.json()) as { tiles: IndicatorTileView[] };
@@ -94,7 +105,32 @@ export function DashboardClient({
       };
       if (json.bundle?.nearTerm) setNearTerm(json.bundle.nearTerm);
     }
+    if (newsRes.ok) {
+      const json = (await newsRes.json()) as NewsDashboardPayload;
+      setNews(json);
+    }
   }, []);
+
+  async function handleToggleOverlayPersist(nextEnabled: boolean) {
+    setNewsOverlayEnabled(nextEnabled);
+    try {
+      const res = await fetch("/api/settings/news", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ overlayEnabled: nextEnabled }),
+      });
+      if (res.ok) {
+        const json = (await res.json()) as {
+          news: NewsDashboardPayload;
+          risk: RiskDashboardPayload;
+        };
+        setNews(json.news);
+        setRisk(json.risk);
+      }
+    } catch {
+      // Keep local UI responsive even on transient error.
+    }
+  }
 
   React.useEffect(() => {
     if (initialMode === "DEMO") return;
@@ -197,7 +233,11 @@ export function DashboardClient({
         <MarketTimeSeriesChart refreshSignal={chartRefresh} />
 
         <div className="lg:col-span-4">
-          <RiskHeroGauge risk={risk} />
+          <RiskHeroGauge
+            risk={risk}
+            newsOverlayEnabled={newsOverlayEnabled}
+            onToggleNewsOverlay={(next) => void handleToggleOverlayPersist(next)}
+          />
         </div>
       </section>
 
@@ -294,6 +334,24 @@ export function DashboardClient({
               ))}
             </CardContent>
           </Card>
+        </div>
+      </section>
+
+      {/* Row 3B: Top 5 Market-Moving News Stories + Today's Daily Briefing (Phase 5) */}
+      <section
+        aria-label="Top market-moving news stories and daily briefing"
+        className="grid gap-4 lg:grid-cols-12"
+      >
+        <div className="min-w-0 lg:col-span-7">
+          <TopNewsCard stories={news.stories} overlay={news.overlay} />
+        </div>
+        <div className="min-w-0 lg:col-span-5">
+          <DailyBriefingCard
+            briefing={news.briefing}
+            timezone={timezone}
+            compact
+            onBriefingUpdated={(b) => setNews((prev) => ({ ...prev, briefing: b }))}
+          />
         </div>
       </section>
 

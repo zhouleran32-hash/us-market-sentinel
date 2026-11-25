@@ -2,6 +2,7 @@ import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
 import { SettingsClient, type MaskedKeyStatusItem } from "@/components/settings/SettingsClient";
 import { getManualValuationInputs } from "@/lib/ingestion/store";
 import { loadDemoSnapshot } from "@/lib/mode";
+import { getNewsSettings } from "@/lib/news/pipeline";
 import { getRiskDashboardPayload } from "@/lib/risk/snapshots";
 import { getCategoryWeights } from "@/lib/risk/weights";
 
@@ -17,6 +18,7 @@ export default function SettingsPage() {
   const risk = getRiskDashboardPayload();
   const manual = getManualValuationInputs();
   const demoSnapshot = loadDemoSnapshot();
+  const newsSettings = getNewsSettings();
 
   const maskedKeyStatus: MaskedKeyStatusItem[] = [
     {
@@ -67,6 +69,7 @@ export default function SettingsPage() {
         initialWeights={weights}
         initialRisk={risk}
         initialManual={manual}
+        initialNewsSettings={newsSettings}
         maskedKeyStatus={maskedKeyStatus}
         watchlistPreview={demoSnapshot.watchlistPreview}
       />

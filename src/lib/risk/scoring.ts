@@ -56,7 +56,8 @@ export interface ScoredCategoryDetail {
   freshCount: number;
   availableCount: number;
   totalCount: number;
-  score10: number | null; // 0..10
+  score10: number | null; // 0..10 (Quant)
+  newsDeltaPts?: number; // Capped within [-1.5, +1.5]
   weightedContributionPts: number; // (effectiveWeightPct / 100) * score10
   indicators: ScoredIndicatorDetail[];
 }
@@ -269,6 +270,7 @@ export function computeCompositeRiskFromSeriesMap(
     asOfDate?: string;
     nowMs?: number;
     newsOverlay?: number;
+    categoryNewsAdjustments?: Partial<Record<RiskCategoryId, number>>;
   }
 ): CompositeRiskResult {
   const weightsUsed: CategoryWeights = options?.weights
@@ -486,6 +488,9 @@ export function computeCompositeRiskFromSeriesMap(
       }
     }
 
+    const rawCatAdj = options?.categoryNewsAdjustments?.[c.id] ?? 0;
+    const boundedCatAdj = Math.round(Math.max(-1.5, Math.min(1.5, rawCatAdj)) * 100) / 100;
+
     return {
       id: c.id,
       label: c.label,
@@ -496,6 +501,7 @@ export function computeCompositeRiskFromSeriesMap(
       availableCount: c.availableCount,
       totalCount: c.totalCount,
       score10: Math.round(c.score10 * 100) / 100,
+      newsDeltaPts: boundedCatAdj,
       weightedContributionPts: Math.round(weightedContributionPts * 10_000) / 10_000,
       indicators: c.indicators,
     };

@@ -3,6 +3,7 @@ import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
 import { buildDemoSeriesMap } from "@/lib/ingestion/demo-data";
 import { buildIndicatorTilesFromSeriesMap, loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
+import { getNewsSettings, loadNewsDashboardPayload } from "@/lib/news/pipeline";
 import { getUiPreferences } from "@/lib/preferences";
 import { getPhase3CachedBundle } from "@/lib/risk/history-cache";
 import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
@@ -24,6 +25,8 @@ export default async function DashboardPage() {
   const riskPayload = getRiskDashboardPayload();
   const phase3Bundle = getPhase3CachedBundle();
   const phase4Bundle = getPhase4CachedBundle();
+  const newsPayload = loadNewsDashboardPayload();
+  const newsSettings = getNewsSettings();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
@@ -34,6 +37,8 @@ export default async function DashboardPage() {
         initialCalibration={phase3Bundle.calibration}
         initialAnalogs={phase3Bundle.analogs}
         initialNearTerm={phase4Bundle.nearTerm}
+        initialNews={newsPayload}
+        initialNewsOverlayEnabled={newsSettings.overlayEnabled}
         initialMode={appMode.mode}
         initialHasFredKey={appMode.hasFredKey}
         timezone={prefs.timezone}

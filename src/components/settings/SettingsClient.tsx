@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { RISK_CATEGORY_METAS, type RiskCategoryId } from "@/config/indicators";
+import type { NewsEngineSettings } from "@/config/news";
 import type { ManualValuationInputs } from "@/lib/ingestion/store";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import {
@@ -36,6 +37,7 @@ interface SettingsClientProps {
   initialWeights: CategoryWeights;
   initialRisk: RiskDashboardPayload;
   initialManual: ManualValuationInputs;
+  initialNewsSettings: NewsEngineSettings;
   maskedKeyStatus: MaskedKeyStatusItem[];
   watchlistPreview: string[];
 }
@@ -44,10 +46,14 @@ export function SettingsClient({
   initialWeights,
   initialRisk,
   initialManual,
+  initialNewsSettings,
   maskedKeyStatus,
   watchlistPreview,
 }: SettingsClientProps) {
   const [weights, setWeights] = React.useState<CategoryWeights>(initialWeights);
+  const [newsSettings, setNewsSettings] = React.useState<NewsEngineSettings>(initialNewsSettings);
+  const [savingNews, setSavingNews] = React.useState(false);
+  const [newsMessage, setNewsMessage] = React.useState<string | null>(null);
   const [risk, setRisk] = React.useState<RiskDashboardPayload>(initialRisk);
   const [savingWeights, setSavingWeights] = React.useState(false);
   const [weightMessage, setWeightMessage] = React.useState<string | null>(null);
@@ -395,6 +401,178 @@ export function SettingsClient({
           </CardContent>
         </Card>
       </div>
+
+      {/* Phase 5: News Classifier, Source Toggles & Editable Source Weights */}
+      <Card data-testid="news-settings-card">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <SlidersHorizontal className="text-primary h-4 w-4" aria-hidden="true" />
+            <span>News Intelligence, AI Classifier &amp; Source Weights</span>
+          </CardTitle>
+          <CardDescription>
+            Choose Gemini or Anthropic (falls back automatically to keyword lexicon when
+            unconfigured), daily LLM batch call budget, source toggles, and credibility multipliers.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-xs">
+          <div className="grid gap-4 md:grid-cols-3">
+            <div>
+              <label htmlFor="news-llm-provider" className="mb-1 block font-medium">
+                Preferred LLM Provider
+              </label>
+              <select
+                id="news-llm-provider"
+                value={newsSettings.llmProvider}
+                onChange={(e) =>
+                  setNewsSettings((prev) => ({
+                    ...prev,
+                    llmProvider: e.target.value === "anthropic" ? "anthropic" : "gemini",
+                  }))
+                }
+                className="bg-background h-9 w-full rounded-md border px-2.5 text-xs"
+              >
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="news-daily-budget" className="mb-1 block font-medium">
+                Daily LLM Call Budget
+              </label>
+              <Input
+                id="news-daily-budget"
+                type="number"
+                min={0}
+                max={500}
+                value={newsSettings.dailyCallBudget}
+                onChange={(e) =>
+                  setNewsSettings((prev) => ({
+                    ...prev,
+                    dailyCallBudget: Math.max(0, Math.min(500, Number(e.target.value) || 0)),
+                  }))
+                }
+              />
+            </div>
+
+            <div className="flex items-end">
+              <label className="bg-muted/30 flex h-9 w-full cursor-pointer items-center justify-between rounded-md border px-3">
+                <span className="font-medium">Apply News Overlay (±0.75 cap)</span>
+                <input
+                  type="checkbox"
+                  checked={newsSettings.overlayEnabled}
+                  onChange={(e) =>
+                    setNewsSettings((prev) => ({ ...prev, overlayEnabled: e.target.checked }))
+                  }
+                />
+              </label>
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 font-medium">Enabled News Sources</div>
+            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+              {(
+                [
+                  ["fed_rss", "Federal Reserve RSS"],
+                  ["bls_bea_rss", "BLS & BEA Official RSS"],
+                  ["sec_edgar", "SEC EDGAR 8-K"],
+                  ["google_news", "Google News Queries"],
+                  ["yahoo_rss", "Yahoo Finance Ticker RSS"],
+                  ["gdelt", "GDELT DOC API"],
+                  ["finnhub", "Finnhub News (Keyed)"],
+                ] as const
+              ).map(([key, label]) => (
+                <label
+                  key={key}
+                  className="bg-muted/25 flex cursor-pointer items-center justify-between rounded border px-2.5 py-1.5"
+                >
+                  <span>{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={newsSettings.sourceToggles[key]}
+                    onChange={(e) =>
+                      setNewsSettings((prev) => ({
+                        ...prev,
+                        sourceToggles: { ...prev.sourceToggles, [key]: e.target.checked },
+                      }))
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+          </div>
+
+          <div>
+            <div className="mb-1.5 font-medium">Source Credibility Weights (0.0x – 3.0x)</div>
+            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {Object.entries(newsSettings.sourceWeights).map(([src, weightVal]) => (
+                <div
+                  key={src}
+                  className="bg-muted/25 flex items-center justify-between gap-2 rounded border px-2.5 py-1.5"
+                >
+                  <span className="truncate font-medium">{src}</span>
+                  <Input
+                    type="number"
+                    step={0.05}
+                    min={0}
+                    max={3}
+                    value={weightVal}
+                    onChange={(e) => {
+                      const n = Number(e.target.value);
+                      if (!Number.isFinite(n)) return;
+                      setNewsSettings((prev) => ({
+                        ...prev,
+                        sourceWeights: {
+                          ...prev.sourceWeights,
+                          [src]: Math.max(0, Math.min(3, Math.round(n * 100) / 100)),
+                        },
+                      }));
+                    }}
+                    className="h-7 w-16 text-right font-mono text-xs"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              disabled={savingNews}
+              onClick={async () => {
+                setSavingNews(true);
+                setNewsMessage(null);
+                try {
+                  const res = await fetch("/api/settings/news", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify(newsSettings),
+                  });
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                  const json = (await res.json()) as {
+                    settings: NewsEngineSettings;
+                    risk: RiskDashboardPayload;
+                  };
+                  setNewsSettings(json.settings);
+                  setRisk(json.risk);
+                  setNewsMessage("News settings & source weights saved.");
+                } catch (err) {
+                  setNewsMessage(err instanceof Error ? err.message : "Failed to save.");
+                } finally {
+                  setSavingNews(false);
+                }
+              }}
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              <span>{savingNews ? "Saving..." : "Save News Settings"}</span>
+            </Button>
+            {newsMessage ? (
+              <span className="text-emerald-700 dark:text-emerald-300">{newsMessage}</span>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

@@ -117,6 +117,30 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await page.getByRole("tab", { name: "Since Last Week" }).click();
   await page.getByRole("tab", { name: "Since Yesterday" }).click();
 
+  // Verify Phase 5 Dashboard Quant-only vs With-news toggle, Top 5 News, and Daily Briefing Card
+  await expect(page.getByTestId("top-news-card")).toBeVisible();
+  await expect(page.getByTestId("daily-briefing-card")).toBeVisible();
+  await page.getByTestId("hero-news-toggle").click();
+  await expect(page.getByText("News overlay muted (Quant-only)")).toBeVisible();
+  await page.getByTestId("hero-news-toggle").click();
+  await expect(page.getByText("Capped ±0.75 total · ±0.25/story")).toBeVisible();
+
+  // Verify Phase 5 /news page: overlay card, narrative Z-scores, briefing button, filter, overlay toggle
+  await page.goto("/news");
+  await expect(page.getByRole("heading", { level: 1, name: "News Intelligence" })).toBeVisible();
+  await expect(page.getByTestId("news-overlay-card")).toBeVisible();
+  await expect(page.getByTestId("narrative-tracker-card")).toBeVisible();
+  await expect(page.getByTestId("daily-briefing-card")).toBeVisible();
+  await expect(page.getByText(/How this moved score:/i).first()).toBeVisible();
+  await page.getByLabel("Search news headlines").fill("High yield");
+  await expect(page.getByText(/High yield spreads/i).first()).toBeVisible();
+  await page.getByLabel("Search news headlines").fill("");
+  await page.getByTestId("news-overlay-toggle").click();
+  await expect(page.getByTestId("news-overlay-pts")).toContainText("+0.00");
+  await page.getByTestId("news-overlay-toggle").click();
+  await page.getByTestId("generate-briefing-btn").click();
+  await expect(page.getByTestId("daily-briefing-card")).toContainText(/What changed/i);
+
   // Verify Phase 4 /scenarios: Near/Med scenarios, interactive Stress Lab, Reverse Stress (>9.0), Fan Charts, Key Levels & Far Future
   await page.goto("/scenarios");
   await expect(

@@ -126,6 +126,73 @@ function ensureDbSchema(sqlite: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_scenario_snapshots_date
       ON scenario_snapshots(as_of_date DESC);
+
+    CREATE TABLE IF NOT EXISTS news_stories (
+      id TEXT PRIMARY KEY NOT NULL,
+      cluster_hash TEXT NOT NULL,
+      content_hash TEXT NOT NULL,
+      headline TEXT NOT NULL,
+      snippet TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      source_type TEXT NOT NULL,
+      url TEXT NOT NULL,
+      published_at_utc TEXT NOT NULL,
+      fetched_at_utc TEXT NOT NULL,
+      corroboration_count INTEGER NOT NULL DEFAULT 1,
+      corroborating_sources_json TEXT NOT NULL,
+      source_weight REAL NOT NULL DEFAULT 1
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_news_stories_published
+      ON news_stories(published_at_utc DESC);
+
+    CREATE TABLE IF NOT EXISTS news_analysis (
+      story_id TEXT PRIMARY KEY NOT NULL REFERENCES news_stories(id) ON DELETE CASCADE,
+      content_hash TEXT NOT NULL,
+      classifier_mode TEXT NOT NULL,
+      event_type TEXT NOT NULL,
+      direction_for_equities INTEGER NOT NULL,
+      severity INTEGER NOT NULL,
+      confidence REAL NOT NULL,
+      time_horizon TEXT NOT NULL,
+      is_new_information INTEGER NOT NULL,
+      categories_touched_json TEXT NOT NULL,
+      affected_tickers_json TEXT NOT NULL,
+      affected_sectors_json TEXT NOT NULL,
+      affected_indices_json TEXT NOT NULL,
+      key_numbers_json TEXT NOT NULL,
+      one_sentence_why TEXT NOT NULL,
+      raw_impact_pts REAL NOT NULL,
+      capped_impact_pts REAL NOT NULL,
+      analyzed_at_utc TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS daily_briefings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      briefing_date TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      headline TEXT NOT NULL,
+      markdown_body TEXT NOT NULL,
+      generator_mode TEXT NOT NULL,
+      facts_json TEXT NOT NULL,
+      generated_at_utc TEXT NOT NULL
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_daily_briefings_date_kind
+      ON daily_briefings(briefing_date, kind);
+
+    CREATE TABLE IF NOT EXISTS llm_calls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      called_at_utc TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      model TEXT NOT NULL,
+      purpose TEXT NOT NULL,
+      prompt_tokens INTEGER NOT NULL DEFAULT 0,
+      completion_tokens INTEGER NOT NULL DEFAULT 0,
+      estimated_cost_usd REAL NOT NULL DEFAULT 0,
+      validation_status TEXT NOT NULL,
+      error_message TEXT
+    );
   `);
 }
 

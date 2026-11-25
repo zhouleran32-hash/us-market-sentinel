@@ -315,8 +315,15 @@ export async function runIngestionSync(
       });
     }
 
-    // 5. Recompute all derived series & update today's Phase 2 Risk Engine snapshot
+    // 5. Recompute all derived series & update today's Phase 2 Risk Engine snapshot + News overlay
     recomputeAndSaveDerivedSeries();
+    if (scope === "all") {
+      const { runNewsIngestionPipeline } = await import("@/lib/news/pipeline");
+      await runNewsIngestionPipeline({ db, sqlite }).catch(() => undefined);
+    }
+
+    const { getActiveNewsOverlayForRisk } = await import("@/lib/news/pipeline");
+    const overlayState = getActiveNewsOverlayForRisk({ db });
     const { computeAndSaveRiskSnapshot } = await import("@/lib/risk/snapshots");
     computeAndSaveRiskSnapshot({ db, sqlite });
 
@@ -327,7 +334,14 @@ export async function runIngestionSync(
     }
 
     const { refreshPhase4ScenariosSnapshot } = await import("@/lib/scenarios/snapshots");
-    refreshPhase4ScenariosSnapshot({ db, sqlite, phase3Bundle });
+    const tilt = Math.max(-0.35, Math.min(0.35, overlayState.cappedOverlayPts * 0.45));
+    refreshPhase4ScenariosSnapshot({
+      db,
+      sqlite,
+      phase3Bundle,
+      newsOverlay: overlayState.cappedOverlayPts,
+      newsTiltLogit: tilt,
+    });
 
     return outcomes;
   };

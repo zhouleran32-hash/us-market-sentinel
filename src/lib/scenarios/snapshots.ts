@@ -157,6 +157,8 @@ export function computePhase4Bundle(params: {
   structuralNotes?: Record<string, string>;
   asOfDate?: string;
   mcPaths?: number;
+  newsOverlay?: number;
+  newsTiltLogit?: number;
 }): Phase4ScenariosBundle {
   const {
     pointsMap,
@@ -165,16 +167,22 @@ export function computePhase4Bundle(params: {
     structuralNotes,
     asOfDate,
     mcPaths = 10_000,
+    newsOverlay = 0,
+    newsTiltLogit = 0,
   } = params;
 
   const evalDate = asOfDate ?? phase3Bundle.asOfDate;
-  const riskResult = computeCompositeRiskFromSeriesMap(pointsMap, { asOfDate: evalDate });
+  const riskResult = computeCompositeRiskFromSeriesMap(pointsMap, {
+    asOfDate: evalDate,
+    newsOverlay,
+  });
 
   const nearTerm = buildNearTermScenarios({
     pointsMap,
     calibration: phase3Bundle.calibration,
     analogs: phase3Bundle.analogs,
     riskResult,
+    newsTiltLogit,
     asOfDate: evalDate,
   });
 
@@ -262,6 +270,8 @@ export function refreshPhase4ScenariosSnapshot(options?: {
   db?: BetterSQLite3Database<typeof schema>;
   sqlite?: Database.Database;
   phase3Bundle?: Phase3CachedBundle;
+  newsOverlay?: number;
+  newsTiltLogit?: number;
 }): Phase4ScenariosBundle {
   const db = options?.db ?? getDb();
   const sqlite = options?.sqlite ?? getSqlite();
@@ -274,6 +284,8 @@ export function refreshPhase4ScenariosSnapshot(options?: {
     phase3Bundle: phase3,
     mediumWeights: settings.mediumWeights,
     structuralNotes: settings.structuralNotes,
+    newsOverlay: options?.newsOverlay,
+    newsTiltLogit: options?.newsTiltLogit,
   });
 
   db.insert(schema.calibrationCache)

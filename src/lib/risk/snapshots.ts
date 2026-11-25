@@ -10,6 +10,7 @@ import {
   type IndicatorTileView,
 } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
+import { getActiveNewsOverlayForRisk } from "@/lib/news/pipeline";
 import {
   computeCompositeRiskFromSeriesMap,
   type CompositeRiskResult,
@@ -110,11 +111,14 @@ export function computeAndSaveRiskSnapshot(options?: {
   const manualValuation = getManualValuationInputs(db);
   const weights = getCategoryWeights(db);
   const asOfDate = options?.asOfDate ?? new Date().toISOString().slice(0, 10);
+  const newsState = getActiveNewsOverlayForRisk({ db });
 
   const result = computeCompositeRiskFromSeriesMap(pointsMap, {
     weights,
     manualValuation,
     asOfDate,
+    newsOverlay: newsState.cappedOverlayPts,
+    categoryNewsAdjustments: newsState.categoryAdjustments,
   });
 
   upsertSnapshotRow(result, db);
@@ -269,12 +273,16 @@ export function getRiskDashboardPayload(options?: {
     extractRecentTradingDates(pointsMap, 365).at(-1) ?? new Date().toISOString().slice(0, 10);
   const currentAsOfDate =
     appMode.mode === "DEMO" ? latestDataDate : new Date().toISOString().slice(0, 10);
+  const newsState =
+    appMode.mode === "DEMO" ? getActiveNewsOverlayForRisk() : getActiveNewsOverlayForRisk({ db });
 
   const current = computeCompositeRiskFromSeriesMap(pointsMap, {
     weights,
     manualValuation,
     asOfDate: currentAsOfDate,
     nowMs: appMode.mode === "DEMO" ? Date.parse(`${latestDataDate}T23:59:59.000Z`) : Date.now(),
+    newsOverlay: newsState.cappedOverlayPts,
+    categoryNewsAdjustments: newsState.categoryAdjustments,
   });
 
   // In LIVE mode, persist current snapshot and check stored snapshot history

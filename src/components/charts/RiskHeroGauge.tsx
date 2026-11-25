@@ -57,10 +57,19 @@ function DeltaPill({ label, value }: { label: string; value: number | null }) {
   );
 }
 
-export function RiskHeroGauge({ risk }: { risk: RiskDashboardPayload }) {
-  const [includeNewsOverlay, setIncludeNewsOverlay] = React.useState(true);
+export function RiskHeroGauge({
+  risk,
+  newsOverlayEnabled = true,
+  onToggleNewsOverlay,
+}: {
+  risk: RiskDashboardPayload;
+  newsOverlayEnabled?: boolean;
+  onToggleNewsOverlay?: (enabled: boolean) => void;
+}) {
+  const [uncontrolledIncludeNews, setUncontrolledIncludeNews] = React.useState(newsOverlayEnabled);
   const isMounted = useIsMounted();
 
+  const includeNewsOverlay = onToggleNewsOverlay ? newsOverlayEnabled : uncontrolledIncludeNews;
   const displayedScore = includeNewsOverlay ? risk.current.compositeScore : risk.current.quantScore;
   const visual = getBandVisual(risk.current.band.name);
   const clampedAngle = Math.max(0, Math.min(180, (displayedScore / 10) * 180));
@@ -162,7 +171,10 @@ export function RiskHeroGauge({ risk }: { risk: RiskDashboardPayload }) {
           </svg>
 
           <div className="-mt-3 text-center">
-            <div className="font-mono text-4xl font-bold tracking-tight tabular-nums">
+            <div
+              data-testid="hero-displayed-score"
+              className="font-mono text-4xl font-bold tracking-tight tabular-nums"
+            >
               {displayedScore.toFixed(2)}
               <span className="text-muted-foreground text-base font-normal"> / 10</span>
             </div>
@@ -181,19 +193,30 @@ export function RiskHeroGauge({ risk }: { risk: RiskDashboardPayload }) {
               {" · "}
               News:{" "}
               <span className="font-mono tabular-nums">
-                {risk.current.newsOverlay >= 0 ? "+" : ""}
-                {risk.current.newsOverlay.toFixed(2)}
+                {includeNewsOverlay
+                  ? `${risk.current.newsOverlay >= 0 ? "+" : ""}${risk.current.newsOverlay.toFixed(2)}`
+                  : "0.00"}
               </span>
             </div>
             <div className="text-muted-foreground text-[11px]">
-              News overlay activates in Phase 5 (capped ±0.75)
+              {includeNewsOverlay
+                ? "Capped ±0.75 total · ±0.25/story"
+                : "News overlay muted (Quant-only)"}
             </div>
           </div>
           <button
             type="button"
             role="switch"
             aria-checked={includeNewsOverlay}
-            onClick={() => setIncludeNewsOverlay((v) => !v)}
+            data-testid="hero-news-toggle"
+            onClick={() => {
+              const next = !includeNewsOverlay;
+              if (onToggleNewsOverlay) {
+                onToggleNewsOverlay(next);
+              } else {
+                setUncontrolledIncludeNews(next);
+              }
+            }}
             className="hover:bg-muted cursor-pointer rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors"
           >
             {includeNewsOverlay ? "With News" : "Quant Only"}

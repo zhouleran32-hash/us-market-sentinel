@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, KeyRound, RefreshCw, ShieldAlert } from "l
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { ProviderHealthRow, RawResponseRow } from "@/db/schema";
+import type { LlmCallRow, ProviderHealthRow, RawResponseRow } from "@/db/schema";
 import type { SyncScope } from "@/lib/ingestion/sync";
 import type { AppOperatingMode } from "@/lib/mode";
 import { formatDisplayTime, type DisplayTimezone } from "@/lib/time/market-hours";
@@ -17,6 +17,7 @@ interface HealthClientProps {
     schedulerRunning: boolean;
     providers: ProviderHealthRow[];
     recentLogs: RawResponseRow[];
+    recentLlmCalls: LlmCallRow[];
     seriesPointCount: number;
     populatedSeriesCount: number;
     totalCatalogSeries: number;
@@ -265,6 +266,58 @@ export function HealthClient({ initialData, timezone }: HealthClientProps) {
                       <td className="text-muted-foreground max-w-md truncate py-2">
                         {log.errorMessage ?? log.endpoint}
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* LLM Classifier & Daily Briefing Audit Log (SPEC 2.13) */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">LLM Classification &amp; Briefing Call Log</CardTitle>
+          <CardDescription>
+            Tracks token usage, estimated USD cost, schema validation status, and budget guardrails
+            (no raw API keys or story prompts stored).
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {data.recentLlmCalls.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
+              No remote LLM API calls logged yet (using free keyword lexicon and verified JSON
+              templates until an AI key is configured).
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="text-muted-foreground border-b">
+                    <th className="py-2 pr-3 font-medium">Time</th>
+                    <th className="py-2 pr-3 font-medium">Provider / Model</th>
+                    <th className="py-2 pr-3 font-medium">Purpose</th>
+                    <th className="py-2 pr-3 text-right font-medium">Tokens (In/Out)</th>
+                    <th className="py-2 pr-3 text-right font-medium">Est. Cost</th>
+                    <th className="py-2 font-medium">Validation</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y font-mono tabular-nums">
+                  {data.recentLlmCalls.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-2 pr-3 whitespace-nowrap">
+                        {formatDisplayTime(c.calledAtUtc, timezone, true)}
+                      </td>
+                      <td className="py-2 pr-3 font-sans">
+                        {c.provider} ({c.model})
+                      </td>
+                      <td className="py-2 pr-3">{c.purpose}</td>
+                      <td className="py-2 pr-3 text-right">
+                        {c.promptTokens} / {c.completionTokens}
+                      </td>
+                      <td className="py-2 pr-3 text-right">${c.estimatedCostUsd.toFixed(5)}</td>
+                      <td className="py-2 font-sans">{c.validationStatus}</td>
                     </tr>
                   ))}
                 </tbody>

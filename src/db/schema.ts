@@ -153,6 +153,89 @@ export const scenarioSnapshots = sqliteTable(
   (table) => [uniqueIndex("idx_scenario_snapshots_date").on(table.asOfDate)]
 );
 
+/**
+ * Deduplicated news stories (headline + short snippet + URL only; never full articles).
+ */
+export const newsStories = sqliteTable("news_stories", {
+  id: text("id").primaryKey(),
+  clusterHash: text("cluster_hash").notNull(),
+  contentHash: text("content_hash").notNull(),
+  headline: text("headline").notNull(),
+  snippet: text("snippet").notNull(),
+  sourceName: text("source_name").notNull(),
+  sourceType: text("source_type").notNull(),
+  url: text("url").notNull(),
+  publishedAtUtc: text("published_at_utc").notNull(),
+  fetchedAtUtc: text("fetched_at_utc").notNull(),
+  corroborationCount: integer("corroboration_count").notNull().default(1),
+  corroboratingSourcesJson: text("corroborating_sources_json").notNull(),
+  sourceWeight: real("source_weight").notNull().default(1),
+});
+
+/**
+ * Validated LLM or keyword-lexicon classification & bounded impact per news story.
+ */
+export const newsAnalysis = sqliteTable("news_analysis", {
+  storyId: text("story_id")
+    .primaryKey()
+    .references(() => newsStories.id, { onDelete: "cascade" }),
+  contentHash: text("content_hash").notNull(),
+  classifierMode: text("classifier_mode").notNull(),
+  eventType: text("event_type").notNull(),
+  directionForEquities: integer("direction_for_equities").notNull(),
+  severity: integer("severity").notNull(),
+  confidence: real("confidence").notNull(),
+  timeHorizon: text("time_horizon").notNull(),
+  isNewInformation: integer("is_new_information", { mode: "boolean" }).notNull(),
+  categoriesTouchedJson: text("categories_touched_json").notNull(),
+  affectedTickersJson: text("affected_tickers_json").notNull(),
+  affectedSectorsJson: text("affected_sectors_json").notNull(),
+  affectedIndicesJson: text("affected_indices_json").notNull(),
+  keyNumbersJson: text("key_numbers_json").notNull(),
+  oneSentenceWhy: text("one_sentence_why").notNull(),
+  rawImpactPts: real("raw_impact_pts").notNull(),
+  cappedImpactPts: real("capped_impact_pts").notNull(),
+  analyzedAtUtc: text("analyzed_at_utc").notNull(),
+});
+
+/**
+ * Persisted daily briefings written exclusively from verified JSON facts.
+ */
+export const dailyBriefings = sqliteTable(
+  "daily_briefings",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    briefingDate: text("briefing_date").notNull(),
+    kind: text("kind").notNull(),
+    headline: text("headline").notNull(),
+    markdownBody: text("markdown_body").notNull(),
+    generatorMode: text("generator_mode").notNull(),
+    factsJson: text("facts_json").notNull(),
+    generatedAtUtc: text("generated_at_utc").notNull(),
+  },
+  (table) => [uniqueIndex("idx_daily_briefings_date_kind").on(table.briefingDate, table.kind)]
+);
+
+/**
+ * Audit log of every LLM API invocation (SPEC 2.13 observability + daily call cap).
+ */
+export const llmCalls = sqliteTable("llm_calls", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  calledAtUtc: text("called_at_utc").notNull(),
+  provider: text("provider").notNull(),
+  model: text("model").notNull(),
+  purpose: text("purpose").notNull(),
+  promptTokens: integer("prompt_tokens").notNull().default(0),
+  completionTokens: integer("completion_tokens").notNull().default(0),
+  estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+  validationStatus: text("validation_status").notNull(),
+  errorMessage: text("error_message"),
+});
+
 export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
 export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;
 export type ScenarioSnapshotRow = typeof scenarioSnapshots.$inferSelect;
+export type NewsStoryRow = typeof newsStories.$inferSelect;
+export type NewsAnalysisRow = typeof newsAnalysis.$inferSelect;
+export type DailyBriefingRow = typeof dailyBriefings.$inferSelect;
+export type LlmCallRow = typeof llmCalls.$inferSelect;

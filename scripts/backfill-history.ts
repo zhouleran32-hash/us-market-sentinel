@@ -7,11 +7,16 @@ import { fetchCboeAll } from "@/lib/providers/cboe";
 import { fetchShillerSeries } from "@/lib/providers/shiller";
 import { YahooMarketProvider } from "@/lib/providers/yahoo";
 import { refreshPhase3HistoryAndCalibration } from "@/lib/risk/history-cache";
-import { backfillRiskSnapshotsFromHistory } from "@/lib/risk/snapshots";
+import {
+  backfillRiskSnapshotsFromHistory,
+  computeAndSaveRiskSnapshot,
+  getRiskDashboardPayload,
+} from "@/lib/risk/snapshots";
 import {
   backfillScenarioHistorySnapshots,
   refreshPhase4ScenariosSnapshot,
 } from "@/lib/scenarios/snapshots";
+import { generateAndSaveDailyBriefing, runNewsIngestionPipeline } from "@/lib/news/pipeline";
 
 function loadEnvLocal(): void {
   const envPath = path.resolve(process.cwd(), ".env.local");
@@ -99,6 +104,27 @@ async function main(): Promise<void> {
   });
   console.log(
     `Phase 4 cached: ${p4.asOfDate}, QQQ beta=${p4.fanAndMc.qqqDownsideBeta} (${p4.fanAndMc.mcPaths} MC paths), ${histCount} scenario history snapshots`
+  );
+
+  const newsRes = await runNewsIngestionPipeline({ db, sqlite });
+  const riskAfterNews = computeAndSaveRiskSnapshot({ db, sqlite });
+  const riskPayload = getRiskDashboardPayload({ db, sqlite });
+  const p4News = refreshPhase4ScenariosSnapshot({
+    db,
+    sqlite,
+    phase3Bundle: p3,
+    newsOverlay: newsRes.payload.overlay.cappedOverlayPts,
+    newsTiltLogit: Math.max(-0.35, Math.min(0.35, newsRes.payload.overlay.cappedOverlayPts * 0.45)),
+  });
+  await generateAndSaveDailyBriefing({
+    risk: riskPayload,
+    scenarios: p4News,
+    news: newsRes.payload,
+    kind: "morning",
+    db,
+  });
+  console.log(
+    `Phase 5 news cached: ${newsRes.dedupedCount} deduped stories, overlay=${newsRes.payload.overlay.cappedOverlayPts}, composite=${riskAfterNews.compositeScore}`
   );
 
   closeDb();

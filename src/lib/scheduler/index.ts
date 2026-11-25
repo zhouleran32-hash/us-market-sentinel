@@ -54,6 +54,46 @@ export function startScheduler(): void {
     })
   );
 
+  // News intelligence ingestion every 10 minutes (SPEC.md 2.8)
+  tasks.push(
+    cron.schedule("*/10 * * * *", async () => {
+      try {
+        const { runNewsIngestionPipeline } = await import("@/lib/news/pipeline");
+        const { computeAndSaveRiskSnapshot } = await import("@/lib/risk/snapshots");
+        const { refreshPhase4ScenariosSnapshot } = await import("@/lib/scenarios/snapshots");
+        const res = await runNewsIngestionPipeline();
+        computeAndSaveRiskSnapshot();
+        const tilt = Math.max(-0.35, Math.min(0.35, res.payload.overlay.cappedOverlayPts * 0.45));
+        refreshPhase4ScenariosSnapshot({
+          newsOverlay: res.payload.overlay.cappedOverlayPts,
+          newsTiltLogit: tilt,
+        });
+      } catch {
+        // Ignore transient background fetch issues; /health reflects status.
+      }
+    })
+  );
+
+  // Morning Daily Briefing after US close (23:30 UTC = 07:30 HKT on Tue-Sat morning HKT / Mon-Fri evening US)
+  tasks.push(
+    cron.schedule("30 23 * * 1-5", async () => {
+      try {
+        const { generateAndSaveDailyBriefing, loadNewsDashboardPayload } =
+          await import("@/lib/news/pipeline");
+        const { getRiskDashboardPayload } = await import("@/lib/risk/snapshots");
+        const { getPhase4CachedBundle } = await import("@/lib/scenarios/snapshots");
+        await generateAndSaveDailyBriefing({
+          risk: getRiskDashboardPayload(),
+          scenarios: getPhase4CachedBundle(),
+          news: loadNewsDashboardPayload(),
+          kind: "morning",
+        });
+      } catch {
+        // Safe fallback on scheduled briefing errors.
+      }
+    })
+  );
+
   globalThis.__crccSchedulerTasks = tasks;
 
   // On fresh server start, if DB has no points yet, kick off one initial non-blocking sync!

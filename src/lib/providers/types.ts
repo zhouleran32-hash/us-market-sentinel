@@ -8,6 +8,9 @@ export const ProviderNameSchema = z.enum([
   "ssga",
   "sec_edgar",
   "finnhub",
+  "news_official",
+  "news_sec",
+  "news_rss",
   "derived",
   "manual",
 ]);
