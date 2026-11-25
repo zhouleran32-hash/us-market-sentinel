@@ -193,6 +193,62 @@ function ensureDbSchema(sqlite: Database.Database): void {
       validation_status TEXT NOT NULL,
       error_message TEXT
     );
+
+    CREATE TABLE IF NOT EXISTS holdings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ticker TEXT NOT NULL,
+      shares REAL NOT NULL,
+      cost_basis REAL NOT NULL,
+      sector TEXT,
+      note TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS equity_fundamentals (
+      ticker TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      sector TEXT NOT NULL DEFAULT 'Unknown',
+      price REAL,
+      trailing_pe REAL,
+      forward_pe REAL,
+      ev_ebitda REAL,
+      peg_ratio REAL,
+      fcf_yield_pct REAL,
+      operating_margin_pct REAL,
+      roe_pct REAL,
+      debt_to_ebitda REAL,
+      revenue_growth_pct REAL,
+      next_earnings_date TEXT,
+      beta REAL,
+      market_cap REAL,
+      atr14 REAL,
+      sma50 REAL,
+      sma200 REAL,
+      high52w REAL,
+      low52w REAL,
+      ret12m_pct REAL,
+      ret1m_pct REAL,
+      realized_vol_20d_pct REAL,
+      max_drawdown_1y_pct REAL,
+      source_name TEXT NOT NULL,
+      source_url TEXT,
+      as_of_date TEXT NOT NULL,
+      fetched_at_utc TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS iv_history (
+      symbol TEXT NOT NULL,
+      as_of_date TEXT NOT NULL,
+      spot_price REAL NOT NULL,
+      atm_iv_pct REAL NOT NULL,
+      vix_level REAL,
+      source_name TEXT NOT NULL,
+      fetched_at_utc TEXT NOT NULL,
+      PRIMARY KEY (symbol, as_of_date)
+    );
+
+    CREATE UNIQUE INDEX IF NOT EXISTS iv_history_symbol_date_idx
+      ON iv_history(symbol, as_of_date);
   `);
 }
 

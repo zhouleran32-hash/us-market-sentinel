@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.7.0] - 2026-11-26 (Phase 6: Opportunities Screener, Defined-Risk Options, Payoff Lab & Portfolio Stress Test)
+### Added
+- **Prompt 3 Opportunity Thesis Template (`src/prompts/opportunity-thesis.md`, `src/prompts/index.ts`):** Added the editable four-sentence security thesis prompt strictly constrained to supplied JSON facts with a mandatory `"This could be wrong if..."` clause and automated number-invention validator (`validateThesisAgainstFacts`).
+- **SQLite Schema & Settings Risk Profile (`src/db/schema.ts`, `src/db/index.ts`, `src/config/opportunities.ts`, `/api/settings/profile`):**
+  - Added `holdings` (local-only portfolio tracking), `equity_fundamentals` (batched Yahoo Finance 1Y chart + QuoteSummary fundamentals cache), and `iv_history` (daily ATM IV snapshots requiring 30 daily entries before reporting IV Rank).
+  - Added User Risk Profile settings in `/settings` (`portfolioSizeUsd`, `riskCapitalUsd`, `reservedCashNote`, `maxLossPerTradePct`, `experienceLevel`, `optionsPermissionLevel` 1/2 with explicit Level 2 confirmation checkbox, `hedgeBudgetPct`, editable watchlist tickers).
+- **7-Factor Equity Screener & Regime Adaptive Engine (`src/lib/opportunities/`):**
+  - Scans watchlist + S&P 100 core equities + defensive ETFs (`SGOV`, `SHY`, `TIP`, `GLD`, `XLP`, `XLV`, `XLU`), scoring 7 factors (`Quality`, `Value`, `Growth`, `Trend`, `Safety`, `Pullback`, `Catalyst & News`) wired directly to Phase 5 news narratives and FRED 3M Treasury yields (`fred:DGS3MO`).
+  - Shifts factor weights dynamically by Composite Risk (`< 4` Constructive Growth/Trend, `4–7` Balanced, `>= 7.0` Quality/Safety Defensive Tilt, `>= 7.5` empty long picks banner `"No good long equity opportunities right now — defensive regime active"`), detects Fragility Flags (`extreme valuation`, `+100% 12M parabolic run`, `earnings <= 10d`, `rising news narrative`, `high beta in stress`), and computes ATR entry zones, invalidations, targets, and position sizing.
+- **Black-Scholes Pricing, Strictly Defined-Risk Options & Offline Payoff Lab (`src/lib/options/`):**
+  - Implemented pure Black-Scholes option pricing, Greeks (`delta`, `gamma`, `theta/day`, `vega`), lognormal Probability of Profit, and piecewise-linear exact breakeven integration.
+  - Enforced hard safety guardrails (`OI >= 500`, `spread <= 8%`, `DTE 30–60` excluding earnings, blocking naked short calls, uncovered multi-leg short puts, short straddles/strangles, and `0DTE`; restricting Level 2 credit spreads / cash-secured puts until confirmed in Settings, and unlocking Covered Calls / Collars strictly when `shares >= 100` locally).
+  - Added standalone zero-network Offline Payoff Lab (`/opportunities`) with 4-leg builder, preset templates, Recharts expiry vs `T+0` curve, and Phase 4 Scenario `A–E` P&L tables.
+- **Local-Only Portfolio Stress Test & Hedge Assistant (`/portfolio`, `/api/portfolio`):**
+  - Tracks manual holdings in local SQLite (`holdings` never sent to LLMs), computes 1Y empirical daily OLS beta vs `SPY`, `-10%/-20%/-30%` SPX drawdown shocks, Scenario `A–E` P&L, `90–180 DTE` defined-risk `SPY` put-spread hedges within user budget, and concrete non-option alternatives (`15% SGOV cash`, trim high-beta names, `GLD/TIP`).
+- **Tests:** Added comprehensive unit tests (`tests/unit/options-and-opportunities.test.ts`) verifying textbook Hull Black-Scholes & put-call parity, offline Payoff Lab breakevens & guardrails, High-Risk defensive regime switch, `validateThesisAgainstFacts`, and SQLite holdings + beta/hedge math, plus desktop & mobile Playwright E2E checks across `/opportunities`, `/portfolio`, and `/settings`.
+
 ## [0.6.0] - 2026-11-26 (Phase 5: News Intelligence, Bounded Overlay, Z-Scores & Daily Briefings)
 ### Added
 - **Editable Prompt Templates (`/src/prompts/`):** Added `news-classifier.md` and `daily-briefing.md` prompt templates matching `SPEC.md` Section 2.14, loaded server-side via `src/prompts/index.ts`.

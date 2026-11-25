@@ -232,6 +232,62 @@ export const llmCalls = sqliteTable("llm_calls", {
   errorMessage: text("error_message"),
 });
 
+export const holdings = sqliteTable("holdings", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  ticker: text("ticker").notNull(),
+  shares: real("shares").notNull(),
+  costBasis: real("cost_basis").notNull(),
+  sector: text("sector"),
+  note: text("note"),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const equityFundamentals = sqliteTable("equity_fundamentals", {
+  ticker: text("ticker").primaryKey(),
+  name: text("name").notNull(),
+  sector: text("sector").notNull().default("Unknown"),
+  price: real("price"),
+  trailingPe: real("trailing_pe"),
+  forwardPe: real("forward_pe"),
+  evEbitda: real("ev_ebitda"),
+  pegRatio: real("peg_ratio"),
+  fcfYieldPct: real("fcf_yield_pct"),
+  operatingMarginPct: real("operating_margin_pct"),
+  roePct: real("roe_pct"),
+  debtToEbitda: real("debt_to_ebitda"),
+  revenueGrowthPct: real("revenue_growth_pct"),
+  nextEarningsDate: text("next_earnings_date"),
+  beta: real("beta"),
+  marketCap: real("market_cap"),
+  atr14: real("atr14"),
+  sma50: real("sma50"),
+  sma200: real("sma200"),
+  high52w: real("high52w"),
+  low52w: real("low52w"),
+  ret12mPct: real("ret12m_pct"),
+  ret1mPct: real("ret1m_pct"),
+  realizedVol20dPct: real("realized_vol_20d_pct"),
+  maxDrawdown1yPct: real("max_drawdown_1y_pct"),
+  sourceName: text("source_name").notNull(),
+  sourceUrl: text("source_url"),
+  asOfDate: text("as_of_date").notNull(),
+  fetchedAtUtc: text("fetched_at_utc").notNull(),
+});
+
+export const ivHistory = sqliteTable(
+  "iv_history",
+  {
+    symbol: text("symbol").notNull(),
+    asOfDate: text("as_of_date").notNull(),
+    spotPrice: real("spot_price").notNull(),
+    atmIvPct: real("atm_iv_pct").notNull(),
+    vixLevel: real("vix_level"),
+    sourceName: text("source_name").notNull(),
+    fetchedAtUtc: text("fetched_at_utc").notNull(),
+  },
+  (table) => [uniqueIndex("iv_history_symbol_date_idx").on(table.symbol, table.asOfDate)]
+);
+
 export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
 export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;
 export type ScenarioSnapshotRow = typeof scenarioSnapshots.$inferSelect;
@@ -239,3 +295,6 @@ export type NewsStoryRow = typeof newsStories.$inferSelect;
 export type NewsAnalysisRow = typeof newsAnalysis.$inferSelect;
 export type DailyBriefingRow = typeof dailyBriefings.$inferSelect;
 export type LlmCallRow = typeof llmCalls.$inferSelect;
+export type HoldingRow = typeof holdings.$inferSelect;
+export type EquityFundamentalRow = typeof equityFundamentals.$inferSelect;
+export type IvHistoryRow = typeof ivHistory.$inferSelect;

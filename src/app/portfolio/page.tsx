@@ -1,18 +1,16 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { PortfolioClient } from "@/components/portfolio/PortfolioClient";
+import { loadPortfolioDashboardPayload } from "@/lib/opportunities/store";
+import { getUiPreferences } from "@/lib/preferences";
 
-export default function PortfolioPage() {
+export const dynamic = "force-dynamic";
+
+export default async function PortfolioPage() {
+  const [prefs, payload] = await Promise.all([getUiPreferences(), loadPortfolioDashboardPayload()]);
+
   return (
-    <PhasePlaceholder
-      title="Portfolio Stress Test"
-      description="Local-only holdings entry, beta estimation, concentration checks, and scenario P&L."
-      phase={6}
-      specSection="2.9"
-      plannedFeatures={[
-        "Manual local-only holdings table (ticker, shares, cost basis) with zero brokerage links",
-        "1-year daily portfolio beta vs SPY, sector weights, and single-name concentration",
-        "Estimated dollar loss across -10%, -20%, and -30% S&P 500 drawdowns and near-term scenarios",
-        "Strict privacy boundary: personal holdings never leave SQLite or enter LLM prompts",
-      ]}
-    />
+    <ShellPageWrapper>
+      <PortfolioClient initialPayload={payload} timezone={prefs.timezone} />
+    </ShellPageWrapper>
   );
 }

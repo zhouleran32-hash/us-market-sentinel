@@ -14,8 +14,12 @@ const ALL_ROUTES = [
   },
   { href: "/news", navLabel: "News", heading: "News Intelligence" },
   { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
-  { href: "/opportunities", navLabel: "Opportunities", heading: "Opportunities & Payoff Lab" },
-  { href: "/portfolio", navLabel: "Portfolio", heading: "Portfolio Stress Test" },
+  {
+    href: "/opportunities",
+    navLabel: "Opportunities",
+    heading: /Opportunities & Defined-Risk Options/i,
+  },
+  { href: "/portfolio", navLabel: "Portfolio", heading: /Portfolio Stress Test/i },
   { href: "/calendar", navLabel: "Calendar", heading: "Macro & Earnings Calendar" },
   { href: "/alerts", navLabel: "Alerts", heading: "Alerts & Briefings" },
   { href: "/prediction-log", navLabel: "Prediction Log", heading: "Prediction Log & Journal" },
@@ -183,12 +187,51 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await expect(page.getByText("Show the Math (Reproducible Audit)")).toBeVisible();
   await expect(page.getByText(/Sum of All Indicator Contributions/i)).toBeVisible();
 
-  // Verify Phase 2 /settings weight editor changes score and persists across reload
+  // Verify Phase 6 /opportunities (Screener, High-Risk Defensive toggle, Options & Offline Payoff Lab)
+  await page.goto("/opportunities");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Opportunities & Defined-Risk Options/i })
+  ).toBeVisible();
+  await expect(page.getByText(/This could be wrong if/i).first()).toBeVisible();
+  const oppScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  const oppClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(oppScrollWidth).toBeLessThanOrEqual(oppClientWidth + 1);
+
+  await page.getByTestId("simulate-high-risk-btn").click();
+  await expect(page.getByTestId("defensive-regime-banner")).toBeVisible();
+  await expect(page.getByTestId("no-good-opportunities-card")).toBeVisible();
+
+  await page.getByTestId("tab-payoff-lab").click();
+  await expect(page.getByTestId("payoff-max-loss")).toBeVisible();
+  await expect(page.getByTestId("payoff-breakevens")).toBeVisible();
+  await page.getByRole("button", { name: /Naked Short Call \(Blocked Guardrail Demo\)/i }).click();
+  await expect(page.getByTestId("payoff-guardrail-banner")).toBeVisible();
+
+  // Verify Phase 6 /portfolio (Add holding locally, Stress Test & Hedge Assistant)
+  await page.goto("/portfolio");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Portfolio Stress Test & Hedge Assistant/i })
+  ).toBeVisible();
+  await expect(page.getByTestId("stress-shock-20")).toBeVisible();
+  await page.getByLabel("Holding Ticker").fill("AAPL");
+  await page.getByLabel("Holding Shares").fill("100");
+  await page.getByLabel("Holding Cost Basis").fill("215");
+  await page.getByRole("button", { name: "Save Holding" }).click();
+  await expect(page.getByTestId("holding-row-AAPL")).toBeVisible();
+  const portScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  const portClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(portScrollWidth).toBeLessThanOrEqual(portClientWidth + 1);
+
+  // Verify Phase 2 /settings weight editor & Phase 6 Risk Profile persist across reload
   await page.goto("/settings");
   await expect(page.getByRole("heading", { level: 1, name: /Settings/i })).toBeVisible();
+  await page.getByLabel("Market Risk Capital").fill("55000");
+  await page.getByRole("button", { name: "Save Risk Profile & Watchlist" }).click();
+  await expect(page.getByTestId("risk-profile-saved-msg")).toBeVisible();
   await page.getByRole("button", { name: "Aggressive / Tactical" }).click();
   await expect(page.getByText(/Aggressive \/ Tactical saved\./i)).toBeVisible();
   await page.reload();
+  await expect(page.getByLabel("Market Risk Capital")).toHaveValue("55000");
   await expect(page.getByLabel("Credit and Financing weight percentage")).toHaveValue("16");
   await expect(page.getByLabel("Trend and Momentum weight percentage")).toHaveValue("20");
   await page.getByRole("button", { name: "Reset Defaults" }).click();

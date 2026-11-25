@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { RISK_CATEGORY_METAS, type RiskCategoryId } from "@/config/indicators";
 import type { NewsEngineSettings } from "@/config/news";
+import type { UserRiskProfile } from "@/config/opportunities";
 import type { ManualValuationInputs } from "@/lib/ingestion/store";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import {
@@ -38,6 +39,7 @@ interface SettingsClientProps {
   initialRisk: RiskDashboardPayload;
   initialManual: ManualValuationInputs;
   initialNewsSettings: NewsEngineSettings;
+  initialRiskProfile: UserRiskProfile;
   maskedKeyStatus: MaskedKeyStatusItem[];
   watchlistPreview: string[];
 }
@@ -47,11 +49,18 @@ export function SettingsClient({
   initialRisk,
   initialManual,
   initialNewsSettings,
+  initialRiskProfile,
   maskedKeyStatus,
   watchlistPreview,
 }: SettingsClientProps) {
   const [weights, setWeights] = React.useState<CategoryWeights>(initialWeights);
   const [newsSettings, setNewsSettings] = React.useState<NewsEngineSettings>(initialNewsSettings);
+  const [riskProfile, setRiskProfile] = React.useState<UserRiskProfile>(initialRiskProfile);
+  const [watchlistDraft, setWatchlistDraft] = React.useState(
+    initialRiskProfile.watchlistTickers.join(", ")
+  );
+  const [savingProfile, setSavingProfile] = React.useState(false);
+  const [profileMessage, setProfileMessage] = React.useState<string | null>(null);
   const [savingNews, setSavingNews] = React.useState(false);
   const [newsMessage, setNewsMessage] = React.useState<string | null>(null);
   const [risk, setRisk] = React.useState<RiskDashboardPayload>(initialRisk);
@@ -569,6 +578,227 @@ export function SettingsClient({
             </Button>
             {newsMessage ? (
               <span className="text-emerald-700 dark:text-emerald-300">{newsMessage}</span>
+            ) : null}
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card id="risk-profile-settings">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <ShieldCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+            <span>Portfolio Risk Profile, Options Tier & Watchlist</span>
+          </CardTitle>
+          <CardDescription className="text-xs">
+            Sizes stock/option positions cleanly against risk capital only (separate from
+            tuition/rent/emergency cash) and gates Level 2 options (cash-secured puts & credit
+            spreads).
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4 text-xs">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Total Portfolio Size ($)</span>
+              <Input
+                type="number"
+                min={100}
+                step={1000}
+                aria-label="Total Portfolio Size"
+                value={riskProfile.portfolioSizeUsd}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    portfolioSizeUsd: Math.max(100, Number(e.target.value) || 0),
+                  }))
+                }
+                className="font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Market Risk Capital ($)</span>
+              <Input
+                type="number"
+                min={100}
+                step={1000}
+                aria-label="Market Risk Capital"
+                value={riskProfile.riskCapitalUsd}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    riskCapitalUsd: Math.max(100, Number(e.target.value) || 0),
+                  }))
+                }
+                className="font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Max Loss / Trade (%)</span>
+              <Input
+                type="number"
+                min={0.1}
+                max={10}
+                step={0.1}
+                aria-label="Max Loss Per Trade"
+                value={riskProfile.maxLossPerTradePct}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    maxLossPerTradePct: Math.max(0.1, Math.min(10, Number(e.target.value) || 1)),
+                  }))
+                }
+                className="font-mono"
+              />
+            </label>
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Hedge Budget Cap (%)</span>
+              <Input
+                type="number"
+                min={0.25}
+                max={10}
+                step={0.25}
+                aria-label="Hedge Budget Cap"
+                value={riskProfile.hedgeBudgetPct}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    hedgeBudgetPct: Math.max(0.25, Math.min(10, Number(e.target.value) || 1.5)),
+                  }))
+                }
+                className="font-mono"
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-muted-foreground font-medium">
+              Protected Reserve Cash Note (tuition, rent, emergency fund excluded from risk capital)
+            </span>
+            <Input
+              aria-label="Reserved Cash Note"
+              value={riskProfile.reservedCashNote}
+              onChange={(e) =>
+                setRiskProfile((prev) => ({ ...prev, reservedCashNote: e.target.value }))
+              }
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Experience Level</span>
+              <select
+                aria-label="Experience Level"
+                value={riskProfile.experienceLevel}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    experienceLevel: e.target.value as UserRiskProfile["experienceLevel"],
+                  }))
+                }
+                className="border-input bg-background h-10 w-full rounded-md border px-3 text-xs"
+              >
+                <option value="beginner">Beginner</option>
+                <option value="intermediate">Intermediate</option>
+                <option value="advanced">Advanced</option>
+              </select>
+            </label>
+            <label className="space-y-1">
+              <span className="text-muted-foreground font-medium">Options Permission Tier</span>
+              <select
+                aria-label="Options Permission Tier"
+                value={riskProfile.optionsPermissionLevel}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    optionsPermissionLevel: Number(e.target.value) === 2 ? 2 : 1,
+                  }))
+                }
+                className="border-input bg-background h-10 w-full rounded-md border px-3 text-xs"
+              >
+                <option value={1}>
+                  Level 1 (Debit spreads, long options, protective puts, collars)
+                </option>
+                <option value={2}>Level 2 (Adds cash-secured puts & defined credit spreads)</option>
+              </select>
+            </label>
+            <label className="bg-muted/25 flex items-center gap-2 rounded-lg border px-3 py-2">
+              <input
+                type="checkbox"
+                checked={riskProfile.optionsLevel2Confirmed}
+                onChange={(e) =>
+                  setRiskProfile((prev) => ({
+                    ...prev,
+                    optionsLevel2Confirmed: e.target.checked,
+                  }))
+                }
+              />
+              <span>Confirm cash-secured / credit-spread risk (Level 2 unlock)</span>
+            </label>
+          </div>
+
+          <label className="block space-y-1">
+            <span className="text-muted-foreground font-medium">
+              Priority Screener Watchlist Tickers (comma-separated)
+            </span>
+            <Input
+              aria-label="Opportunity Watchlist Tickers"
+              value={watchlistDraft}
+              onChange={(e) => setWatchlistDraft(e.target.value.toUpperCase())}
+              className="font-mono uppercase"
+            />
+          </label>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Button
+              type="button"
+              disabled={savingProfile}
+              onClick={async () => {
+                setSavingProfile(true);
+                setProfileMessage(null);
+                try {
+                  const tickers = watchlistDraft
+                    .split(",")
+                    .map((s) => s.trim().toUpperCase())
+                    .filter(Boolean);
+                  const res = await fetch("/api/settings/profile", {
+                    method: "PUT",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                      ...riskProfile,
+                      watchlistTickers: tickers.length > 0 ? tickers : riskProfile.watchlistTickers,
+                    }),
+                  });
+                  const json = (await res.json()) as {
+                    profile?: UserRiskProfile;
+                    effectiveOptionsPermissionLevel?: 1 | 2;
+                    error?: string;
+                  };
+                  if (!res.ok || !json.profile) {
+                    throw new Error(json.error ?? `HTTP ${res.status}`);
+                  }
+                  setRiskProfile(json.profile);
+                  setWatchlistDraft(json.profile.watchlistTickers.join(", "));
+                  setProfileMessage(
+                    `Risk profile saved (effective options tier: Level ${json.effectiveOptionsPermissionLevel}).`
+                  );
+                } catch (err) {
+                  setProfileMessage(
+                    err instanceof Error ? err.message : "Failed to save risk profile."
+                  );
+                } finally {
+                  setSavingProfile(false);
+                }
+              }}
+            >
+              <Save className="h-4 w-4" aria-hidden="true" />
+              <span>{savingProfile ? "Saving..." : "Save Risk Profile & Watchlist"}</span>
+            </Button>
+            {profileMessage ? (
+              <span
+                data-testid="risk-profile-saved-msg"
+                className="text-emerald-700 dark:text-emerald-300"
+              >
+                {profileMessage}
+              </span>
             ) : null}
           </div>
         </CardContent>

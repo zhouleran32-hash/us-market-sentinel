@@ -370,7 +370,7 @@ export interface LlmCallAuditRecord {
   calledAtUtc: string;
   provider: "gemini" | "anthropic";
   model: string;
-  purpose: "news_classify" | "daily_briefing";
+  purpose: "news_classify" | "daily_briefing" | "opportunity_thesis";
   promptTokens: number;
   completionTokens: number;
   estimatedCostUsd: number;
@@ -402,7 +402,7 @@ export async function invokeJsonLlmPrompt(params: {
   provider: "gemini" | "anthropic";
   systemPrompt: string;
   userPrompt: string;
-  purpose: "news_classify" | "daily_briefing";
+  purpose: "news_classify" | "daily_briefing" | "opportunity_thesis";
   expectJson?: boolean;
 }): Promise<{
   ok: boolean;
