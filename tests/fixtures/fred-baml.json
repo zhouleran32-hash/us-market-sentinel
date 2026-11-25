@@ -1,0 +1,14 @@
+{
+  "realtime_start": "2026-11-25",
+  "realtime_end": "2026-11-25",
+  "observation_start": "2026-11-18",
+  "observation_end": "2026-11-25",
+  "units": "Percent",
+  "observations": [
+    { "date": "2026-11-20", "value": "3.52" },
+    { "date": "2026-11-21", "value": "." },
+    { "date": "2026-11-22", "value": "3.58" },
+    { "date": "2026-11-23", "value": "999.99" },
+    { "date": "2026-11-24", "value": "3.49" }
+  ]
+}

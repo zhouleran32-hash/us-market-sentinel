@@ -40,31 +40,45 @@ Open `.env.local` in a text editor and update these two lines at the top:
 
 _(You do **not** need any market-data or AI API keys to run in `DEMO` mode.)_
 
-### 4. Start the dashboard
+### 4. (Optional) Add your free FRED API key for Fed credit & macro data
+
+Yahoo Finance (15m delayed), CBOE volatility, Robert Shiller CAPE, and SSGA SPY holdings run live with **zero API keys**. To populate Federal Reserve credit spreads, Treasury curves, labor, and liquidity series, get a free key at [fred.stlouisfed.org](https://fred.stlouisfed.org/) and set `FRED_API_KEY=` in `.env.local`.
+
+### 5. Load initial historical data (optional, or click "Sync Live Data" in the app)
+
+```bash
+npm run backfill
+```
+
+### 6. Start the dashboard
 
 ```bash
 npm run dev
 ```
 
-Open your browser to **http://localhost:3000**, enter your `APP_PASSWORD`, and explore every screen in `DEMO` mode.
+Open your browser to **http://localhost:3000**, enter your `APP_PASSWORD`, and view live market tiles, interactive charts, `/indicators`, and `/health`.
+
+_(To test offline with frozen sample fixtures instead, set `APP_MODE=demo` in `.env.local`.)_
 
 ---
 
 ## Helpful Commands
 
-| Command                | What it does                                                  |
-| :--------------------- | :------------------------------------------------------------ |
-| `npm run dev`          | Starts the app locally on `http://localhost:3000`             |
-| `npm run build`        | Builds a production-optimized bundle                          |
-| `npm run lint`         | Checks code style and common mistakes                         |
-| `npm run typecheck`    | Verifies strict TypeScript types                              |
-| `npm run format:check` | Checks code formatting with Prettier                          |
-| `npm test`             | Runs unit tests (Vitest)                                      |
-| `npm run test:e2e`     | Runs browser tests across all pages in DEMO mode (Playwright) |
+| Command                | What it does                                                          |
+| :--------------------- | :-------------------------------------------------------------------- |
+| `npm run dev`          | Starts the app locally on `http://localhost:3000`                     |
+| `npm run build`        | Builds a production-optimized bundle                                  |
+| `npm run lint`         | Checks code style and common mistakes                                 |
+| `npm run typecheck`    | Verifies strict TypeScript types                                      |
+| `npm run format:check` | Checks code formatting with Prettier                                  |
+| `npm test`             | Runs unit tests (Vitest)                                              |
+| `npm run backfill`     | Downloads historical market, CBOE, Shiller, and FRED data into SQLite |
+| `npm run test:e2e`     | Runs browser tests across all pages in DEMO mode (Playwright)         |
 
 ---
 
 ## Build Phases Status
 
 - **Phase 0 (Complete):** Project scaffold, SQLite + Drizzle, single-user password lock, HKT/ET market hours & NYSE calendar, DEMO mode fixture, and 14-page app shell.
-- **Phases 1–7:** Data ingestion, risk engine, historical analogs & probability calibration, scenarios & Stress Lab, news intelligence, opportunities & Payoff Lab, alerts & hosting.
+- **Phase 1 (Complete):** Live Yahoo, CBOE, Shiller, SSGA, SEC EDGAR, and FRED adapters with fallbacks, circuit breakers, idempotent SQLite storage, scheduler, TradingView & Recharts visualizations, `/indicators`, and `/health`.
+- **Phases 2–7:** Risk engine, historical analogs & probability calibration, scenarios & Stress Lab, news intelligence, opportunities & Payoff Lab, alerts & hosting.

@@ -14,6 +14,58 @@ function ensureDbSchema(sqlite: Database.Database): void {
       value_json TEXT NOT NULL,
       updated_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS series (
+      id TEXT PRIMARY KEY NOT NULL,
+      provider TEXT NOT NULL,
+      external_id TEXT NOT NULL,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      unit TEXT NOT NULL,
+      frequency TEXT NOT NULL,
+      source_name TEXT NOT NULL,
+      source_url TEXT NOT NULL,
+      is_delayed INTEGER NOT NULL DEFAULT 0,
+      last_verified_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS series_points (
+      series_id TEXT NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+      observed_at TEXT NOT NULL,
+      value REAL NOT NULL,
+      raw_unit TEXT NOT NULL,
+      fetched_at TEXT NOT NULL,
+      PRIMARY KEY (series_id, observed_at)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_series_points_series_obs
+      ON series_points(series_id, observed_at DESC);
+
+    CREATE TABLE IF NOT EXISTS raw_responses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+      provider TEXT NOT NULL,
+      endpoint TEXT NOT NULL,
+      series_id TEXT,
+      status_code INTEGER,
+      fetched_at TEXT NOT NULL,
+      payload_text TEXT,
+      error_message TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS provider_health (
+      provider TEXT PRIMARY KEY NOT NULL,
+      status TEXT NOT NULL,
+      last_attempt_at TEXT,
+      last_success_at TEXT,
+      last_failure_at TEXT,
+      last_error TEXT,
+      consecutive_failures INTEGER NOT NULL DEFAULT 0,
+      circuit_open_until TEXT,
+      last_latency_ms INTEGER,
+      last_verified_date TEXT,
+      details_json TEXT
+    );
   `);
 }
 
@@ -44,6 +96,14 @@ export function getDb(): BetterSQLite3Database<typeof schema> {
   cachedDb = db;
   cachedSqlite = sqlite;
   return cachedDb;
+}
+
+export function getSqlite(): Database.Database {
+  getDb();
+  if (!cachedSqlite) {
+    throw new Error("SQLite instance unavailable.");
+  }
+  return cachedSqlite;
 }
 
 export function closeDb(): void {

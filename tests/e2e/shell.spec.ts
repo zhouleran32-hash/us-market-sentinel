@@ -98,6 +98,24 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
     expect(hasOverflow, `Horizontal overflow on ${route.href}`).toBe(false);
   }
 
+  // Verify Phase 1 /indicators interactive search and Explain popover in DEMO mode
+  await page.goto("/indicators");
+  await expect(page.getByRole("heading", { level: 1, name: "Indicators" })).toBeVisible();
+  await page.getByLabel("Search indicators").fill("High-Yield Credit");
+  await expect(page.getByText("High-Yield Credit Spread (OAS)")).toBeVisible();
+  await page.getByRole("button", { name: "Explain High-Yield Credit Spread (OAS)" }).click();
+  await expect(page.getByText(/What it is:/i)).toBeVisible();
+  await page
+    .getByRole("button", { name: "Close explanation for High-Yield Credit Spread (OAS)" })
+    .click();
+
+  // Verify Phase 1 /health renders providers cleanly
+  await page.goto("/health");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "System & Provider Health" })
+  ).toBeVisible();
+  await expect(page.getByText("yahoo", { exact: false })).toBeVisible();
+
   await page.getByRole("button", { name: /Lock/i }).click();
   await expect(page).toHaveURL(/\/login/);
 

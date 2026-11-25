@@ -1,0 +1,73 @@
+import fs from "node:fs";
+import path from "node:path";
+import { getDb, getSqlite, closeDb } from "@/db";
+import { seedSeriesCatalog, upsertSeriesPayload } from "@/lib/ingestion/store";
+import { runIngestionSync } from "@/lib/ingestion/sync";
+import { fetchShillerSeries } from "@/lib/providers/shiller";
+import { YahooMarketProvider } from "@/lib/providers/yahoo";
+
+function loadEnvLocal(): void {
+  const envPath = path.resolve(process.cwd(), ".env.local");
+  if (!fs.existsSync(envPath)) return;
+  const lines = fs.readFileSync(envPath, "utf8").split(/\r?\n/);
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim();
+    if (!(key in process.env)) {
+      process.env[key] = val;
+    }
+  }
+}
+
+async function main(): Promise<void> {
+  loadEnvLocal();
+  console.log("Starting Phase 1 historical backfill...");
+
+  const db = getDb();
+  const sqlite = getSqlite();
+  seedSeriesCatalog(db, sqlite);
+
+  // 1. Long-history Shiller dataset back to 1871
+  const shillerRes = await fetchShillerSeries(0);
+  let shillerCount = 0;
+  for (const payload of shillerRes.payloads) {
+    shillerCount += upsertSeriesPayload(payload, sqlite);
+  }
+  console.log(`Shiller 1871+ backfill: ${shillerCount} points`);
+
+  // 2. S&P 500 (^GSPC) back to 1950 (~77 years)
+  const yahoo = new YahooMarketProvider();
+  const daysSince1950 = Math.ceil((Date.now() - Date.parse("1950-01-01T00:00:00Z")) / 86_400_000);
+  const spxBatch = await yahoo.fetchWithAudit(["^GSPC"], daysSince1950);
+  let spxCount = 0;
+  for (const payload of spxBatch.payloads) {
+    spxCount += upsertSeriesPayload(payload, sqlite);
+  }
+  console.log(`S&P 500 (^GSPC) 1950+ backfill: ${spxCount} points`);
+
+  // 3. Full multi-year sync across Yahoo (2y), CBOE (2y), SSGA, and FRED (30y if key present)
+  const outcomes = await runIngestionSync("all", {
+    forceBypassCircuit: true,
+    marketLookbackDays: 730,
+    fredLookbackYears: 35,
+  });
+
+  for (const out of outcomes) {
+    console.log(
+      `[${out.provider}] status=${out.status} series=${out.seriesUpdated} points=${out.pointsUpserted}${out.error ? ` note="${out.error}"` : ""}`
+    );
+  }
+
+  closeDb();
+  console.log("Backfill complete.");
+}
+
+main().catch((err) => {
+  console.error("Backfill failed:", err);
+  closeDb();
+  process.exit(1);
+});

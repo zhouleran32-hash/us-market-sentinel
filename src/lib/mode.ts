@@ -37,26 +37,33 @@ export type DemoSnapshot = z.infer<typeof DemoSnapshotSchema>;
 
 export function getAppMode(env: Record<string, string | undefined> = process.env): {
   mode: AppOperatingMode;
+  hasFredKey: boolean;
   reason: string;
 } {
   const configured = env.APP_MODE?.trim().toLowerCase();
+  const hasFredKey = Boolean(env.FRED_API_KEY?.trim());
+
   if (configured === "demo") {
     return {
       mode: "DEMO",
-      reason: "Running in DEMO mode with frozen sample fixtures.",
+      hasFredKey,
+      reason: "Running in DEMO mode with frozen sample fixtures (APP_MODE=demo).",
     };
   }
-  const hasFred = Boolean(env.FRED_API_KEY?.trim());
-  if (!hasFred) {
+
+  if (!hasFredKey) {
     return {
-      mode: "DEMO",
-      reason: "No live FRED API key configured; using frozen DEMO sample data.",
+      mode: "LIVE",
+      hasFredKey: false,
+      reason:
+        "Live Yahoo, CBOE, Shiller & SSGA feeds active. Add FRED_API_KEY in .env.local for Fed credit & macro series.",
     };
   }
-  // Phase 0 ships the app shell before Phase 1 live ingestion adapters exist.
+
   return {
-    mode: "DEMO",
-    reason: "Phase 0 shell uses frozen DEMO fixtures until Phase 1 live data adapters are built.",
+    mode: "LIVE",
+    hasFredKey: true,
+    reason: "LIVE mode active across market, volatility, valuation, and FRED macro feeds.",
   };
 }
 

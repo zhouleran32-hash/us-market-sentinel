@@ -12,11 +12,17 @@ describe("DEMO snapshot and Drizzle SQLite foundation", () => {
     expect(snapshot.sampleTiles.length).toBeGreaterThan(0);
   });
 
-  it("defaults to DEMO mode when no live keys exist", () => {
-    expect(getAppMode({ NODE_ENV: "test" }).mode).toBe("DEMO");
+  it("uses DEMO when forced and LIVE when APP_MODE is auto", () => {
     expect(getAppMode({ NODE_ENV: "test", APP_MODE: "demo", FRED_API_KEY: "abc" }).mode).toBe(
       "DEMO"
     );
+    const liveNoFred = getAppMode({ NODE_ENV: "test" });
+    expect(liveNoFred.mode).toBe("LIVE");
+    expect(liveNoFred.hasFredKey).toBe(false);
+
+    const liveWithFred = getAppMode({ NODE_ENV: "test", FRED_API_KEY: "test-key" });
+    expect(liveWithFred.mode).toBe("LIVE");
+    expect(liveWithFred.hasFredKey).toBe(true);
   });
 
   it("performs idempotent read/write round-trips in SQLite via Drizzle", () => {

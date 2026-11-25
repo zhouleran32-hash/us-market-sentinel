@@ -1,18 +1,33 @@
-import { PhasePlaceholder } from "@/components/layout/PhasePlaceholder";
+import { HealthClient } from "@/components/health/HealthClient";
+import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
+import { buildDemoHealthRows } from "@/lib/ingestion/demo-data";
+import { loadHealthDashboardData } from "@/lib/ingestion/store";
+import { getAppMode } from "@/lib/mode";
+import { getUiPreferences } from "@/lib/preferences";
+import { isSchedulerRunning } from "@/lib/scheduler";
 
-export default function HealthPage() {
+export const dynamic = "force-dynamic";
+
+export default async function HealthPage() {
+  const prefs = await getUiPreferences();
+  const appMode = getAppMode();
+  const data = loadHealthDashboardData();
+
   return (
-    <PhasePlaceholder
-      title="System & Provider Health"
-      description="Live status, last success/failure, circuit breakers, and LLM usage tracking per data provider."
-      phase={1}
-      specSection="2.2 & 2.13"
-      plannedFeatures={[
-        "Last successful fetch, last error, and staleness status for FRED, Yahoo, Stooq, CBOE, Shiller, EDGAR, Tradier, and RSS",
-        "Circuit breaker state and manual per-source refresh triggers",
-        "LLM API call log showing token counts, cost estimates, validation pass/fail, and daily budget cap",
-        "SQLite backup status and database size metrics",
-      ]}
-    />
+    <ShellPageWrapper>
+      <HealthClient
+        initialData={{
+          mode: appMode.mode,
+          hasFredKey: appMode.hasFredKey,
+          schedulerRunning: isSchedulerRunning(),
+          providers: appMode.mode === "DEMO" ? buildDemoHealthRows() : data.providers,
+          recentLogs: data.recentLogs,
+          seriesPointCount: data.seriesPointCount,
+          populatedSeriesCount: data.populatedSeriesCount,
+          totalCatalogSeries: data.totalCatalogSeries,
+        }}
+        timezone={prefs.timezone}
+      />
+    </ShellPageWrapper>
   );
 }

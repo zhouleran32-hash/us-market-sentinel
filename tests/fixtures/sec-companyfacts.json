@@ -1,0 +1,37 @@
+{
+  "cik": 320193,
+  "entityName": "Apple Inc.",
+  "facts": {
+    "us-gaap": {
+      "RevenueFromContractWithCustomerExcludingAssessedTax": {
+        "units": {
+          "USD": [
+            { "end": "2025-09-27", "val": 391035000000, "form": "10-K", "fy": 2025, "fp": "FY" },
+            { "end": "2026-09-26", "val": 412500000000, "form": "10-K", "fy": 2026, "fp": "FY" }
+          ]
+        }
+      },
+      "NetIncomeLoss": {
+        "units": {
+          "USD": [
+            { "end": "2026-09-26", "val": 104200000000, "form": "10-K", "fy": 2026, "fp": "FY" }
+          ]
+        }
+      },
+      "NetCashProvidedByUsedInOperatingActivities": {
+        "units": {
+          "USD": [
+            { "end": "2026-09-26", "val": 118400000000, "form": "10-K", "fy": 2026, "fp": "FY" }
+          ]
+        }
+      },
+      "LongTermDebtNoncurrent": {
+        "units": {
+          "USD": [
+            { "end": "2026-09-26", "val": 85000000000, "form": "10-K", "fy": 2026, "fp": "FY" }
+          ]
+        }
+      }
+    }
+  }
+}

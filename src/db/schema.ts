@@ -1,8 +1,7 @@
-import { sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /**
- * Key-value settings persisted locally in SQLite (weights, timezone, watchlist, etc.).
- * Expanded in Phases 1-7 with series, snapshots, news, alerts, holdings, and prediction logs.
+ * Key-value settings persisted locally in SQLite (weights, timezone, watchlist, manual inputs).
  */
 export const settings = sqliteTable("settings", {
   key: text("key").primaryKey(),
@@ -10,4 +9,75 @@ export const settings = sqliteTable("settings", {
   updatedAt: text("updated_at").notNull(),
 });
 
+/**
+ * Metadata for every ingested or derived macro/market series.
+ */
+export const series = sqliteTable("series", {
+  id: text("id").primaryKey(),
+  provider: text("provider").notNull(),
+  externalId: text("external_id").notNull(),
+  name: text("name").notNull(),
+  category: text("category").notNull(),
+  unit: text("unit").notNull(),
+  frequency: text("frequency").notNull(),
+  sourceName: text("source_name").notNull(),
+  sourceUrl: text("source_url").notNull(),
+  isDelayed: integer("is_delayed", { mode: "boolean" }).notNull().default(false),
+  lastVerifiedAt: text("last_verified_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+/**
+ * Idempotent time-series points keyed by (seriesId, observedAt).
+ * Running ingestion twice updates existing dates cleanly and never duplicates rows.
+ */
+export const seriesPoints = sqliteTable(
+  "series_points",
+  {
+    seriesId: text("series_id")
+      .notNull()
+      .references(() => series.id, { onDelete: "cascade" }),
+    observedAt: text("observed_at").notNull(),
+    value: real("value").notNull(),
+    rawUnit: text("raw_unit").notNull(),
+    fetchedAt: text("fetched_at").notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.seriesId, table.observedAt] })]
+);
+
+/**
+ * Archived external payloads (sanitized of any secret keys) for parser debugging.
+ */
+export const rawResponses = sqliteTable("raw_responses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  provider: text("provider").notNull(),
+  endpoint: text("endpoint").notNull(),
+  seriesId: text("series_id"),
+  statusCode: integer("status_code"),
+  fetchedAt: text("fetched_at").notNull(),
+  payloadText: text("payload_text"),
+  errorMessage: text("error_message"),
+});
+
+/**
+ * Per-provider health, failure counters, and circuit breaker status shown on /health.
+ */
+export const providerHealth = sqliteTable("provider_health", {
+  provider: text("provider").primaryKey(),
+  status: text("status").notNull(),
+  lastAttemptAt: text("last_attempt_at"),
+  lastSuccessAt: text("last_success_at"),
+  lastFailureAt: text("last_failure_at"),
+  lastError: text("last_error"),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  circuitOpenUntil: text("circuit_open_until"),
+  lastLatencyMs: integer("last_latency_ms"),
+  lastVerifiedDate: text("last_verified_date"),
+  detailsJson: text("details_json"),
+});
+
 export type SettingRow = typeof settings.$inferSelect;
+export type SeriesRow = typeof series.$inferSelect;
+export type SeriesPointRow = typeof seriesPoints.$inferSelect;
+export type RawResponseRow = typeof rawResponses.$inferSelect;
+export type ProviderHealthRow = typeof providerHealth.$inferSelect;

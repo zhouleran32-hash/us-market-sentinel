@@ -34,7 +34,7 @@ interface AppShellProps {
   initialTimezone: DisplayTimezone;
   initialTheme: ThemeMode;
   initialServerUtc: string;
-  appMode: { mode: AppOperatingMode; reason: string };
+  appMode: { mode: AppOperatingMode; hasFredKey: boolean; reason: string };
   marketStatus: MarketStatusInfo;
 }
 
@@ -168,10 +168,11 @@ export function AppShell({
                         <NavIcon name={item.iconName} />
                         <span className="truncate">{item.label}</span>
                       </span>
-                      {item.phase > 0 ? (
-                        <span className="text-muted-foreground shrink-0 font-mono text-[11px] tabular-nums">
-                          P{item.phase}
-                        </span>
+                      {isActive ? (
+                        <span
+                          className="h-1.5 w-1.5 shrink-0 rounded-full bg-sky-500"
+                          aria-hidden="true"
+                        />
                       ) : null}
                     </Link>
                   </li>
@@ -334,7 +335,20 @@ export function AppShell({
                 <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>DEMO mode active (no live keys needed)</span>
               </span>
-            ) : null}
+            ) : !appMode.hasFredKey ? (
+              <Link
+                href="/health"
+                className="flex items-center gap-1 font-medium text-amber-700 underline underline-offset-2 hover:opacity-80 dark:text-amber-300"
+              >
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Yahoo/CBOE/Shiller live • Add FRED_API_KEY for Fed macro</span>
+              </Link>
+            ) : (
+              <span className="text-muted-foreground flex items-center gap-1">
+                <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Market quotes 15m delayed on free feeds</span>
+              </span>
+            )}
           </div>
         </header>
 
