@@ -8,6 +8,10 @@ import { fetchShillerSeries } from "@/lib/providers/shiller";
 import { YahooMarketProvider } from "@/lib/providers/yahoo";
 import { refreshPhase3HistoryAndCalibration } from "@/lib/risk/history-cache";
 import { backfillRiskSnapshotsFromHistory } from "@/lib/risk/snapshots";
+import {
+  backfillScenarioHistorySnapshots,
+  refreshPhase4ScenariosSnapshot,
+} from "@/lib/scenarios/snapshots";
 
 function loadEnvLocal(): void {
   const envPath = path.resolve(process.cwd(), ".env.local");
@@ -42,7 +46,7 @@ async function main(): Promise<void> {
   }
   console.log(`Shiller 1871+ backfill: ${shillerCount} points`);
 
-  // 2. S&P 500 (^GSPC) back to 1950 (~77 years)
+  // 2. S&P 500 (^GSPC) back to 1950 (~77 years) & QQQ (4+ years for 3Y downside beta)
   const yahoo = new YahooMarketProvider();
   const daysSince1950 = Math.ceil((Date.now() - Date.parse("1950-01-01T00:00:00Z")) / 86_400_000);
   const spxBatch = await yahoo.fetchWithAudit(["^GSPC"], daysSince1950);
@@ -50,7 +54,11 @@ async function main(): Promise<void> {
   for (const payload of spxBatch.payloads) {
     spxCount += upsertSeriesPayload(payload, sqlite);
   }
-  console.log(`S&P 500 (^GSPC) 1950+ backfill: ${spxCount} points`);
+  const qqqBatch = await yahoo.fetchWithAudit(["QQQ", "SPY"], 1500);
+  for (const payload of qqqBatch.payloads) {
+    spxCount += upsertSeriesPayload(payload, sqlite);
+  }
+  console.log(`S&P 500 (^GSPC) 1950+ & QQQ/SPY 4y backfill: ${spxCount} points`);
 
   // 2b. Full CBOE VIX history back to 1990
   const cboeFull = await fetchCboeAll(0);
@@ -79,6 +87,18 @@ async function main(): Promise<void> {
   const p3 = refreshPhase3HistoryAndCalibration({ db, sqlite });
   console.log(
     `Phase 3 cached: ${p3.calibration.totalObservations} weekly Core evals, ROC/AUC=${p3.calibration.rocAuc15in6m}, ${p3.analogs.analogCount} top analogs`
+  );
+
+  const p4 = refreshPhase4ScenariosSnapshot({ db, sqlite, phase3Bundle: p3 });
+  const histCount = backfillScenarioHistorySnapshots({
+    pointsBack: 24,
+    stepTradingDays: 5,
+    db,
+    sqlite,
+    phase3Bundle: p3,
+  });
+  console.log(
+    `Phase 4 cached: ${p4.asOfDate}, QQQ beta=${p4.fanAndMc.qqqDownsideBeta} (${p4.fanAndMc.mcPaths} MC paths), ${histCount} scenario history snapshots`
   );
 
   closeDb();

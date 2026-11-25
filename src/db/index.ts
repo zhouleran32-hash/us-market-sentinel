@@ -109,6 +109,23 @@ function ensureDbSchema(sqlite: Database.Database): void {
       computed_at_utc TEXT NOT NULL,
       payload_json TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS scenario_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      as_of_date TEXT NOT NULL UNIQUE,
+      computed_at_utc TEXT NOT NULL,
+      composite_score REAL NOT NULL,
+      near_grind_higher REAL NOT NULL,
+      near_choppy_range REAL NOT NULL,
+      near_healthy_correction REAL NOT NULL,
+      near_bear_leg REAL NOT NULL,
+      near_crash REAL NOT NULL,
+      medium_probabilities_json TEXT NOT NULL,
+      payload_json TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_scenario_snapshots_date
+      ON scenario_snapshots(as_of_date DESC);
   `);
 }
 

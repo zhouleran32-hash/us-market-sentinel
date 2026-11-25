@@ -1,4 +1,4 @@
-import { integer, primaryKey, real, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { integer, primaryKey, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 /**
  * Key-value settings persisted locally in SQLite (weights, timezone, watchlist, manual inputs).
@@ -135,5 +135,24 @@ export const calibrationCache = sqliteTable("calibration_cache", {
   payloadJson: text("payload_json").notNull(),
 });
 
+export const scenarioSnapshots = sqliteTable(
+  "scenario_snapshots",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    asOfDate: text("as_of_date").notNull(),
+    computedAtUtc: text("computed_at_utc").notNull(),
+    compositeScore: real("composite_score").notNull(),
+    nearGrindHigher: real("near_grind_higher").notNull(),
+    nearChoppyRange: real("near_choppy_range").notNull(),
+    nearHealthyCorrection: real("near_healthy_correction").notNull(),
+    nearBearLeg: real("near_bear_leg").notNull(),
+    nearCrash: real("near_crash").notNull(),
+    mediumProbabilitiesJson: text("medium_probabilities_json").notNull(),
+    payloadJson: text("payload_json").notNull(),
+  },
+  (table) => [uniqueIndex("idx_scenario_snapshots_date").on(table.asOfDate)]
+);
+
 export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
 export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;
+export type ScenarioSnapshotRow = typeof scenarioSnapshots.$inferSelect;

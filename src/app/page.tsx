@@ -6,6 +6,7 @@ import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
 import { getUiPreferences } from "@/lib/preferences";
 import { getPhase3CachedBundle } from "@/lib/risk/history-cache";
 import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
+import { getPhase4CachedBundle } from "@/lib/scenarios/snapshots";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export default async function DashboardPage() {
   });
   const riskPayload = getRiskDashboardPayload();
   const phase3Bundle = getPhase3CachedBundle();
+  const phase4Bundle = getPhase4CachedBundle();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
@@ -31,6 +33,7 @@ export default async function DashboardPage() {
         initialRisk={riskPayload}
         initialCalibration={phase3Bundle.calibration}
         initialAnalogs={phase3Bundle.analogs}
+        initialNearTerm={phase4Bundle.nearTerm}
         initialMode={appMode.mode}
         initialHasFredKey={appMode.hasFredKey}
         timezone={prefs.timezone}

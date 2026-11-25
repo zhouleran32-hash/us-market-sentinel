@@ -33,6 +33,7 @@ export interface ParsedShillerWorkbook {
   capePoints: NormalizedPoint[];
   cpiPoints: NormalizedPoint[];
   ratePoints: NormalizedPoint[];
+  trpPoints: NormalizedPoint[];
 }
 
 export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook {
@@ -47,12 +48,14 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
   const capeMeta = SERIES_MAP.get("shiller:CAPE")!;
   const cpiMeta = SERIES_MAP.get("shiller:CPI");
   const rateMeta = SERIES_MAP.get("shiller:RATE");
+  const trpMeta = SERIES_MAP.get("shiller:TRP");
 
   let headerRowIdx = -1;
   let dateCol = 0;
   let priceCol = 1;
   let cpiCol = 4;
   let rateCol = 6;
+  let trpCol = 9;
   let capeCol = 12;
 
   for (let i = 0; i < Math.min(20, rows.length); i += 1) {
@@ -68,7 +71,23 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
       dateCol = normalized.indexOf("DATE");
       priceCol = normalized.indexOf("P");
       if (normalized.includes("CPI")) cpiCol = normalized.indexOf("CPI");
-      if (normalized.includes("RATE")) rateCol = normalized.indexOf("RATE");
+      const rateMatch = normalized.findIndex((c) => c === "RATE" || c.startsWith("RATE "));
+      if (rateMatch >= 0) rateCol = rateMatch;
+      const directTrp = normalized.findIndex(
+        (c) => c === "TRP" || c === "TRPRICE" || c === "REAL TOTAL RETURN PRICE"
+      );
+      if (directTrp >= 0) {
+        trpCol = directTrp;
+      } else if (i >= 2) {
+        const prev1 = Array.isArray(rows[i - 1]) ? rows[i - 1]! : [];
+        const prev2 = Array.isArray(rows[i - 2]) ? rows[i - 2]! : [];
+        const trPriceIdx = normalized.findIndex((c, idx) => {
+          const above1 = String(prev1[idx] ?? "").toUpperCase();
+          const above2 = String(prev2[idx] ?? "").toUpperCase();
+          return c === "PRICE" && (above1.includes("RETURN") || above2.includes("TOTAL"));
+        });
+        if (trPriceIdx >= 0) trpCol = trPriceIdx;
+      }
       capeCol = normalized.indexOf("CAPE");
       break;
     }
@@ -82,6 +101,7 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
   const capePoints: NormalizedPoint[] = [];
   const cpiPoints: NormalizedPoint[] = [];
   const ratePoints: NormalizedPoint[] = [];
+  const trpPoints: NormalizedPoint[] = [];
 
   for (let i = headerRowIdx + 1; i < rows.length; i += 1) {
     const row = rows[i];
@@ -149,6 +169,20 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
         rawUnit: rateMeta.rawUnit,
       });
     }
+
+    const rawTrp = Number(row[trpCol]);
+    if (
+      trpMeta &&
+      Number.isFinite(rawTrp) &&
+      rawTrp >= trpMeta.sanityRange.min &&
+      rawTrp <= trpMeta.sanityRange.max
+    ) {
+      trpPoints.push({
+        observedAt: validated.observedAt,
+        value: Math.round(rawTrp * 10_000) / 10_000,
+        rawUnit: trpMeta.rawUnit,
+      });
+    }
   }
 
   return {
@@ -156,6 +190,7 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
     capePoints: capePoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
     cpiPoints: cpiPoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
     ratePoints: ratePoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
+    trpPoints: trpPoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
   };
 }
 
@@ -213,11 +248,14 @@ export async function fetchShillerSeries(lookbackMonths = 360): Promise<{
         lookbackMonths > 0 ? parsed.cpiPoints.slice(-lookbackMonths) : parsed.cpiPoints;
       const rateSlice =
         lookbackMonths > 0 ? parsed.ratePoints.slice(-lookbackMonths) : parsed.ratePoints;
+      const trpSlice =
+        lookbackMonths > 0 ? parsed.trpPoints.slice(-lookbackMonths) : parsed.trpPoints;
 
       const spMeta = SERIES_MAP.get("shiller:SP_PRICE")!;
       const capeMeta = SERIES_MAP.get("shiller:CAPE")!;
       const cpiMeta = SERIES_MAP.get("shiller:CPI");
       const rateMeta = SERIES_MAP.get("shiller:RATE");
+      const trpMeta = SERIES_MAP.get("shiller:TRP");
 
       const payloads: NormalizedSeriesPayload[] = [
         {
@@ -281,6 +319,23 @@ export async function fetchShillerSeries(lookbackMonths = 360): Promise<{
           isDelayed: false,
           lastVerifiedAt: rateMeta.lastVerifiedAt,
           points: rateSlice,
+        });
+      }
+
+      if (trpMeta && trpSlice.length > 0) {
+        payloads.push({
+          seriesId: trpMeta.seriesId,
+          provider: trpMeta.provider,
+          externalId: trpMeta.externalId,
+          name: trpMeta.name,
+          category: trpMeta.category,
+          unit: trpMeta.unit,
+          frequency: trpMeta.frequency,
+          sourceName: trpMeta.sourceName,
+          sourceUrl: trpMeta.sourceUrl,
+          isDelayed: false,
+          lastVerifiedAt: trpMeta.lastVerifiedAt,
+          points: trpSlice,
         });
       }
 

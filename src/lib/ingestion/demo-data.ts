@@ -243,6 +243,7 @@ export function buildDemoHistorySeriesMap(): Map<
   const shillerCapes: Array<{ observedAt: string; value: number }> = [];
   const shillerCpi: Array<{ observedAt: string; value: number }> = [];
   const shillerRate: Array<{ observedAt: string; value: number }> = [];
+  const shillerTrp: Array<{ observedAt: string; value: number }> = [];
   for (let y = 1925; y <= 2024; y += 1) {
     for (let m = 1; m <= 12; m += 1) {
       if (y === 2024 && m > 9) break;
@@ -251,9 +252,11 @@ export function buildDemoHistorySeriesMap(): Map<
       const trendPrice = 15 * Math.exp(0.061 * (yf - 1925));
       const mult = drawdownMultAtFracYear(yf);
       const stress = stressLevelAtFracYear(yf);
+      const nominalPrice = Math.round(trendPrice * mult * 100) / 100;
+      const cpiVal = Math.round(17 * Math.exp(0.03 * (yf - 1925)) * 100) / 100;
       shillerPrices.push({
         observedAt: iso,
-        value: Math.round(trendPrice * mult * 100) / 100,
+        value: nominalPrice,
       });
       const capeBase = 16 + 14 * Math.max(0, Math.sin((yf - 1985) * 0.08)) + (yf > 1995 ? 8 : 0);
       shillerCapes.push({
@@ -262,7 +265,13 @@ export function buildDemoHistorySeriesMap(): Map<
       });
       shillerCpi.push({
         observedAt: iso,
-        value: Math.round(17 * Math.exp(0.03 * (yf - 1925)) * 100) / 100,
+        value: cpiVal,
+      });
+      // Cumulative ~3.4% annual real dividend yield reinvestment factor on top of real price
+      const realTotalReturn = (nominalPrice / (cpiVal / 314.8)) * Math.exp(0.032 * (yf - 1925));
+      shillerTrp.push({
+        observedAt: iso,
+        value: Math.round(realTotalReturn * 100) / 100,
       });
       shillerRate.push({
         observedAt: iso,
@@ -276,9 +285,11 @@ export function buildDemoHistorySeriesMap(): Map<
   map.set("shiller:CAPE", shillerCapes);
   map.set("shiller:CPI", shillerCpi);
   map.set("shiller:RATE", shillerRate);
+  map.set("shiller:TRP", shillerTrp);
 
   // Build 1985-01-02 to 2026-11-25 trading-day grid (~2-day step -> ~5,300 bars, fast + realistic)
   const spxPts: Array<{ observedAt: string; value: number }> = [];
+  const qqqPts: Array<{ observedAt: string; value: number }> = [];
   const vixPts: Array<{ observedAt: string; value: number }> = [];
   const baaPts: Array<{ observedAt: string; value: number }> = [];
   const curvePts: Array<{ observedAt: string; value: number }> = [];
@@ -300,10 +311,20 @@ export function buildDemoHistorySeriesMap(): Map<
     const wave = 1 + 0.015 * Math.sin(yf * 11.3);
 
     const trendSpx = 180 * Math.exp(0.088 * (yf - 1985));
+    const spxVal = Math.round(trendSpx * ddMult * wave * 100) / 100;
     spxPts.push({
       observedAt: iso,
-      value: Math.round(trendSpx * ddMult * wave * 100) / 100,
+      value: spxVal,
     });
+    if (yf >= 1999.2) {
+      // QQQ tracks SPX with ~1.3x downside amplification and higher secular beta in demo history
+      const qqqDraw = 1 - Math.min(0.85, (1 - ddMult) * 1.32);
+      const qqqVal = Math.round(22 * Math.exp(0.118 * (yf - 1999.2)) * qqqDraw * wave * 100) / 100;
+      qqqPts.push({
+        observedAt: iso,
+        value: Math.max(5, qqqVal),
+      });
+    }
     vixPts.push({
       observedAt: iso,
       value: Math.round((15.5 + stress * 24 + 2.2 * Math.sin(yf * 7.1)) * 100) / 100,
@@ -340,6 +361,7 @@ export function buildDemoHistorySeriesMap(): Map<
   }
 
   map.set("yahoo:^GSPC", spxPts);
+  map.set("yahoo:QQQ", qqqPts);
   map.set("fred:VIXCLS", vixPts);
   map.set("fred:BAA10Y", baaPts);
   map.set("fred:T10Y2Y", curvePts);

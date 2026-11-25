@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.5.0] - 2026-11-26 (Phase 4: Scenario Engine, Fan Charts, Monte Carlo & Stress Lab)
+### Added
+- **Shiller Real Total Return Ingestion (`src/config/series-catalog.ts`, `src/lib/providers/shiller.ts`, `src/lib/ingestion/demo-data.ts`):** Added `shiller:TRP` (Real Total Return Price, `1871+`, dividends reinvested) parsing and 4-year `QQQ`/`SPY` backfill in `scripts/backfill-history.ts` so empirical 3Y QQQ downside beta and 1871+ real total return deciles run cleanly in both `LIVE` and `DEMO` modes.
+- **Scenario Engine Pure Math Modules (`src/lib/scenarios/`):**
+  - `near-term.ts`: Mutually exclusive and exhaustive 1–3 month paths (`A. Grind higher`, `B. Choppy range`, `C. Healthy correction`, `D. Bear leg`, `E. Crash`) blending Core calibration (`60%`) + separated analogs (`40%`) + news logit tilt, summing strictly to `100.0%` and reconciling with `P(>=10%)`, `P(>=20%)`, and `P(>=30%)`, complete with `"How we got X%"` formula audits, 90% confidence ranges, `3Y` QQQ downside-beta scaled ranges (`1.29x` live / `1.30x` fallback), and live wired Early-Warning Signal lights.
+  - `medium-term.ts`: 5 narrative scenarios (`Soft-landing`, `Rate-shock bear`, `Sector bust & credit unwind`, `Stagflation grind`, `Policy-pivot rally`) weighted via temperature-scaled softmax over editable live driver checklists (`DEFAULT_MEDIUM_TERM_WEIGHTS`).
+  - `far-future.ts`: Dynamic 1871+ Shiller CAPE deciles (1..10, 5Y & 10Y real annualized total returns), Real 10Y Yield × CPI regime matrix, and 5 Structural Scenarios whose return & drawdown distributions are computed directly from matching historical spans (`1982–1999`, `2000–2012`, `1966–1982`, `2009–2021`, `1929–1939`) with explicit historical base-rate disclosure.
+  - `fan-and-montecarlo.ts`: Side-by-side Primary similarity-weighted Analog Fan (`5/25/50/75/95` bands) vs Secondary deterministic seeded `10,000`-path Two-Regime Monte Carlo tied to Composite Risk, path touch probabilities (`-10%/-20%/-30%` at `1M/3M/6M/12M`), material disagreement detection, and Key Levels & Distance tables (including simulated reclaim odds when levels lie above spot, such as `200-DMA`).
+  - `stress-lab.ts`: Live multi-factor shock sliders (`HY OAS`, `VIX`, `10Y Yield`, `Oil`, `Unemployment`, `Equities/CAPE`) with continuous Core calibration interpolation and coordinate-search Reverse Stress Test (`Find breaking point (> 9.0)`).
+- **SQLite `scenario_snapshots` & Phase 4 APIs (`src/db/`, `src/lib/scenarios/snapshots.ts`, `/api/scenarios/*`):** Added `scenario_snapshots` idempotent persistence, causal scenario history backfilling, `/api/scenarios`, `/api/scenarios/stress`, `/api/scenarios/settings`, and automatic refresh inside `sync.ts`.
+- **Dashboard Scenario Strip & `/scenarios` UI:** Embedded `NearTermStrip` on the main Dashboard and built the full interactive `/scenarios` experience (`ScenariosClient`, `StressLabPanel`, `FarFuturePanel`, `ScenarioFanChart`, `ScenarioHistoryChart`).
+- **Tests:** Added comprehensive unit tests (`tests/unit/scenarios.test.ts` + Shiller `TRP` check in `parsers.test.ts`) and extended Playwright E2E assertions across Dashboard and `/scenarios` desktop + mobile flows.
+
 ## [0.4.0] - 2026-11-25 (Phase 3: History, Crash Episodes, Analogs & Core Probability Calibration)
 ### Added
 - **Multi-Decade Historical Ingestion (`src/config/series-catalog.ts`, `src/lib/providers/shiller.ts`, `scripts/backfill-history.ts`):** Added `fred:VIXCLS` (`1990+`), `shiller:CPI` & `shiller:RATE` (`1871+`), full CBOE VIX history (`1990+`), and 80-year FRED macro/credit/yield-curve backfill (`CPIAUCSL` `1947+`, `UNRATE` `1948+`, `T10Y2Y` `1976+`, `BAA10Y` `1986+`, `USREC` `1854+`) alongside 1950+ `^GSPC`.

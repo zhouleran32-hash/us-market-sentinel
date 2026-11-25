@@ -101,7 +101,7 @@ describe("external data parsers, Zod validation, unit conversion, and sanity bou
       [],
       ["Date", "P", "D", "E", "CPI", "Fraction", "Rate", "RP", "RD", "TRP", "RE", "RSE", "CAPE"],
       [1871.01, 4.44, 0.26, 0.4, 12.46, 1871.04, 5.32, 112, 6, 112, 10, 10, "NA"],
-      [2024.09, 5520.07, 73, 200, 314.8, 2024.71, 3.84, 5520, 73, 3673, 200, 200, 35.23],
+      [2024.09, 5520.07, 73, 200, 314.8, 2024.71, 3.84, 5520, 73, 3673704.92, 200, 200, 35.23],
     ];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(sheetData), "Data");
     const rawBuf = XLSX.write(wb, { type: "buffer", bookType: "xls" }) as Uint8Array;
@@ -110,6 +110,10 @@ describe("external data parsers, Zod validation, unit conversion, and sanity bou
     expect(parsed.pricePoints).toHaveLength(2);
     expect(parsed.capePoints).toEqual([
       { observedAt: "2024-09-01T00:00:00.000Z", value: 35.23, rawUnit: "x" },
+    ]);
+    expect(parsed.trpPoints).toEqual([
+      { observedAt: "1871-01-01T00:00:00.000Z", value: 112, rawUnit: "index" },
+      { observedAt: "2024-09-01T00:00:00.000Z", value: 3673704.92, rawUnit: "index" },
     ]);
   });
 

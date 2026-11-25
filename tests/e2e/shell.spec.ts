@@ -102,18 +102,39 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
     expect(hasOverflow, `Horizontal overflow on ${route.href}`).toBe(false);
   }
 
-  // Verify Phase 2 & Phase 3 Dashboard hero gauge, calibrated probabilities, waterfall, & analogs
+  // Verify Phase 2, Phase 3 & Phase 4 Dashboard hero gauge, calibrated probabilities, Scenario Strip, waterfall, & analogs
   await page.goto("/");
   await expect(page.getByText("Composite Crash Risk")).toBeVisible();
   await expect(page.getByText("Calibrated Drawdown Probabilities")).toBeVisible();
   await expect(page.getByText("P(≥10% drop in 3 months)")).toBeVisible();
   await expect(page.getByText("P(≥20% drop in 6 months)")).toBeVisible();
   await expect(page.getByText("P(≥30% drop in 12 months)")).toBeVisible();
+  await expect(page.getByTestId("near-term-scenario-strip")).toBeVisible();
+  await expect(page.getByText("Near-Term Scenario Strip (Next 1–3 Months)")).toBeVisible();
   await expect(page.getByText("What Changed Waterfall")).toBeVisible();
   await expect(page.getByText("9 Risk Pillars (0–10)")).toBeVisible();
   await expect(page.getByText("Top 5 Risk Contributors")).toBeVisible();
   await page.getByRole("tab", { name: "Since Last Week" }).click();
   await page.getByRole("tab", { name: "Since Yesterday" }).click();
+
+  // Verify Phase 4 /scenarios: Near/Med scenarios, interactive Stress Lab, Reverse Stress (>9.0), Fan Charts, Key Levels & Far Future
+  await page.goto("/scenarios");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Scenarios & Stress Lab" })
+  ).toBeVisible();
+  await expect(page.getByTestId("near-card-A")).toBeVisible();
+  await expect(page.getByTestId("near-card-E")).toBeVisible();
+  await expect(page.getByTestId("analog-fan-chart")).toBeVisible();
+  await expect(page.getByTestId("mc-fan-chart")).toBeVisible();
+  await expect(page.getByTestId("key-levels-card")).toBeVisible();
+  await expect(page.getByTestId("far-future-panel")).toBeVisible();
+
+  await page.getByTestId("fan-asset-qqq").click();
+  await page.getByTestId("reverse-stress-btn").click();
+  await expect(page.getByTestId("reverse-stress-summary")).toBeVisible();
+  const stressedScoreText = await page.getByTestId("stress-stressed-score").textContent();
+  expect(Number(stressedScoreText?.trim() ?? "0")).toBeGreaterThan(9.0);
+  await page.getByTestId("stress-reset-btn").click();
 
   // Verify Phase 3 /history analogs, "Are Conditions Similar?" selector, crash library, and /methodology
   await page.goto("/history");

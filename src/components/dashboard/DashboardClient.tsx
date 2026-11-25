@@ -18,6 +18,7 @@ import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
 import { CategoryBarsCard } from "@/components/risk/CategoryBarsCard";
 import { TopContributorsCard } from "@/components/risk/TopContributorsCard";
 import { WhatChangedWaterfall } from "@/components/risk/WhatChangedWaterfall";
+import { NearTermStrip } from "@/components/scenarios/NearTermStrip";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +27,7 @@ import type { AppOperatingMode } from "@/lib/mode";
 import type { AnalogReport } from "@/lib/risk/analogs";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
+import type { NearTermScenarioReport } from "@/lib/scenarios/types";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface DashboardClientProps {
@@ -33,6 +35,7 @@ interface DashboardClientProps {
   initialRisk: RiskDashboardPayload;
   initialCalibration: CalibrationReport;
   initialAnalogs: AnalogReport;
+  initialNearTerm: NearTermScenarioReport;
   initialMode: AppOperatingMode;
   initialHasFredKey: boolean;
   timezone: DisplayTimezone;
@@ -44,6 +47,7 @@ export function DashboardClient({
   initialRisk,
   initialCalibration,
   initialAnalogs,
+  initialNearTerm,
   initialMode,
   initialHasFredKey,
   timezone,
@@ -53,6 +57,7 @@ export function DashboardClient({
   const [risk, setRisk] = React.useState<RiskDashboardPayload>(initialRisk);
   const [calibration, setCalibration] = React.useState<CalibrationReport>(initialCalibration);
   const [analogs, setAnalogs] = React.useState<AnalogReport>(initialAnalogs);
+  const [nearTerm, setNearTerm] = React.useState<NearTermScenarioReport>(initialNearTerm);
   const [syncing, setSyncing] = React.useState(false);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
   const [chartRefresh, setChartRefresh] = React.useState(0);
@@ -61,10 +66,11 @@ export function DashboardClient({
   const populatedCount = tiles.filter((t) => t.value !== null).length;
 
   const reloadAll = React.useCallback(async () => {
-    const [indRes, riskRes, p3Res] = await Promise.all([
+    const [indRes, riskRes, p3Res, p4Res] = await Promise.all([
       fetch("/api/indicators", { cache: "no-store" }),
       fetch("/api/risk", { cache: "no-store" }),
       fetch("/api/methodology", { cache: "no-store" }),
+      fetch("/api/scenarios", { cache: "no-store" }),
     ]);
     if (indRes.ok) {
       const json = (await indRes.json()) as { tiles: IndicatorTileView[] };
@@ -81,6 +87,12 @@ export function DashboardClient({
       };
       if (json.calibration) setCalibration(json.calibration);
       if (json.analogs) setAnalogs(json.analogs);
+    }
+    if (p4Res.ok) {
+      const json = (await p4Res.json()) as {
+        bundle?: { nearTerm?: NearTermScenarioReport };
+      };
+      if (json.bundle?.nearTerm) setNearTerm(json.bundle.nearTerm);
     }
   }, []);
 
@@ -191,6 +203,9 @@ export function DashboardClient({
 
       {/* Three Calibrated Headline Probability Cards (Phase 3) */}
       <ProbabilityCardsRow calibration={calibration} />
+
+      {/* Near-Term 1-3M Scenario Strip + Early Warning Lights (Phase 4) */}
+      <NearTermStrip nearTerm={nearTerm} compact />
 
       {/* Row 2: What Changed Waterfall + 9 Risk Pillar Bars */}
       <section
