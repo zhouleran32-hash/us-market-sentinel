@@ -101,3 +101,39 @@ export const snapshots = sqliteTable("snapshots", {
 });
 
 export type SnapshotRow = typeof snapshots.$inferSelect;
+
+/**
+ * Automatically detected >=15% S&P 500 drawdown episodes (1950+ daily, plus key pre-1950 Shiller bears).
+ * Cause notes may be edited by the user; isNoteEdited preserves custom notes across re-detection.
+ */
+export const crashEpisodes = sqliteTable("crash_episodes", {
+  id: text("id").primaryKey(),
+  label: text("label").notNull(),
+  sourceBasis: text("source_basis").notNull(), // "spx_daily" | "shiller_monthly"
+  peakDate: text("peak_date").notNull(),
+  troughDate: text("trough_date").notNull(),
+  recoveryDate: text("recovery_date"),
+  peakPrice: real("peak_price").notNull(),
+  troughPrice: real("trough_price").notNull(),
+  depthPct: real("depth_pct").notNull(),
+  daysDown: integer("days_down").notNull(),
+  daysToRecovery: integer("days_to_recovery"),
+  peakVectorJson: text("peak_vector_json").notNull(),
+  troughVectorJson: text("trough_vector_json").notNull(),
+  causeNote: text("cause_note").notNull(),
+  isNoteEdited: integer("is_note_edited", { mode: "boolean" }).notNull().default(false),
+  updatedAt: text("updated_at").notNull(),
+});
+
+/**
+ * Precomputed Core calibration, empirical drawdown probability buckets, ROC/AUC, and analogs cache.
+ */
+export const calibrationCache = sqliteTable("calibration_cache", {
+  id: text("id").primaryKey(),
+  asOfDate: text("as_of_date").notNull(),
+  computedAtUtc: text("computed_at_utc").notNull(),
+  payloadJson: text("payload_json").notNull(),
+});
+
+export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
+export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;

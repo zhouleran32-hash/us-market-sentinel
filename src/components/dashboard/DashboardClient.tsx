@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { MarketTimeSeriesChart } from "@/components/charts/MarketTimeSeriesChart";
 import { RiskHeroGauge } from "@/components/charts/RiskHeroGauge";
+import { ProbabilityCardsRow } from "@/components/dashboard/ProbabilityCardsRow";
 import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
 import { CategoryBarsCard } from "@/components/risk/CategoryBarsCard";
 import { TopContributorsCard } from "@/components/risk/TopContributorsCard";
@@ -22,12 +23,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
+import type { AnalogReport } from "@/lib/risk/analogs";
+import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface DashboardClientProps {
   initialTiles: IndicatorTileView[];
   initialRisk: RiskDashboardPayload;
+  initialCalibration: CalibrationReport;
+  initialAnalogs: AnalogReport;
   initialMode: AppOperatingMode;
   initialHasFredKey: boolean;
   timezone: DisplayTimezone;
@@ -37,6 +42,8 @@ interface DashboardClientProps {
 export function DashboardClient({
   initialTiles,
   initialRisk,
+  initialCalibration,
+  initialAnalogs,
   initialMode,
   initialHasFredKey,
   timezone,
@@ -44,6 +51,8 @@ export function DashboardClient({
 }: DashboardClientProps) {
   const [tiles, setTiles] = React.useState<IndicatorTileView[]>(initialTiles);
   const [risk, setRisk] = React.useState<RiskDashboardPayload>(initialRisk);
+  const [calibration, setCalibration] = React.useState<CalibrationReport>(initialCalibration);
+  const [analogs, setAnalogs] = React.useState<AnalogReport>(initialAnalogs);
   const [syncing, setSyncing] = React.useState(false);
   const [syncMessage, setSyncMessage] = React.useState<string | null>(null);
   const [chartRefresh, setChartRefresh] = React.useState(0);
@@ -52,9 +61,10 @@ export function DashboardClient({
   const populatedCount = tiles.filter((t) => t.value !== null).length;
 
   const reloadAll = React.useCallback(async () => {
-    const [indRes, riskRes] = await Promise.all([
+    const [indRes, riskRes, p3Res] = await Promise.all([
       fetch("/api/indicators", { cache: "no-store" }),
       fetch("/api/risk", { cache: "no-store" }),
+      fetch("/api/methodology", { cache: "no-store" }),
     ]);
     if (indRes.ok) {
       const json = (await indRes.json()) as { tiles: IndicatorTileView[] };
@@ -63,6 +73,14 @@ export function DashboardClient({
     if (riskRes.ok) {
       const json = (await riskRes.json()) as RiskDashboardPayload;
       setRisk(json);
+    }
+    if (p3Res.ok) {
+      const json = (await p3Res.json()) as {
+        calibration?: CalibrationReport;
+        analogs?: AnalogReport;
+      };
+      if (json.calibration) setCalibration(json.calibration);
+      if (json.analogs) setAnalogs(json.analogs);
     }
   }, []);
 
@@ -171,6 +189,9 @@ export function DashboardClient({
         </div>
       </section>
 
+      {/* Three Calibrated Headline Probability Cards (Phase 3) */}
+      <ProbabilityCardsRow calibration={calibration} />
+
       {/* Row 2: What Changed Waterfall + 9 Risk Pillar Bars */}
       <section
         aria-label="Risk attribution waterfall and category pillar breakdown"
@@ -201,26 +222,37 @@ export function DashboardClient({
           <Card>
             <CardHeader className="pb-2">
               <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-base">Calibrated Drawdown Odds</CardTitle>
-                <Badge variant="outline">Phase 3</Badge>
+                <CardTitle className="text-base">Closest Historical Analogs</CardTitle>
+                <Link
+                  href="/history"
+                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
+                >
+                  Open History &amp; Analogs
+                </Link>
               </div>
               <CardDescription>
-                Historical base-rate drawdown probabilities unlock with the 1990+ Core model
+                Top {analogs.analogCount} separated expanding-window matches (min{" "}
+                {analogs.minSpacingTradingDays} trading days apart)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2 text-xs">
-              <div className="flex items-center justify-between border-b pb-1.5">
-                <span className="text-muted-foreground">P(≥10% drop in 3m)</span>
-                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
-              </div>
-              <div className="flex items-center justify-between border-b pb-1.5">
-                <span className="text-muted-foreground">P(≥20% drop in 6m)</span>
-                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
-              </div>
-              <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">P(≥30% drop in 12m)</span>
-                <span className="text-muted-foreground font-mono">Calibration in Phase 3</span>
-              </div>
+              {analogs.topAnalogs.slice(0, 3).map((match) => (
+                <div
+                  key={match.date}
+                  className="flex items-center justify-between border-b pb-1.5 last:border-b-0 last:pb-0"
+                >
+                  <div>
+                    <span className="font-mono font-semibold">{match.date}</span>
+                    <span className="text-muted-foreground ml-2">
+                      ({match.similarityPct}% match)
+                    </span>
+                  </div>
+                  <span className="font-mono tabular-nums">
+                    6M {match.forwardReturns["6M"] ?? "—"}% / DD -
+                    {match.forwardMaxDrawdowns["6M"] ?? "—"}%
+                  </span>
+                </div>
+              ))}
             </CardContent>
           </Card>
 
@@ -306,11 +338,11 @@ export function DashboardClient({
                 <GitBranch className="h-4 w-4 text-sky-500" aria-hidden="true" />
                 <span>Next Build Milestones</span>
               </CardTitle>
-              <Badge variant="outline">Phases 3–7</Badge>
+              <Badge variant="outline">Phases 4–7</Badge>
             </div>
             <CardDescription>
-              Phase 3 adds 1871+/1950+ crash episodes, historical analogs (&ldquo;Are conditions
-              similar?&rdquo;), and calibrated drawdown probability cards.
+              Phase 4 unlocks Near/Medium/Far scenario cards, analog-resampling &amp; 10,000-path
+              Monte Carlo fan charts, and the interactive Stress Lab.
             </CardDescription>
           </CardHeader>
         </Card>

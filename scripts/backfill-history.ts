@@ -3,8 +3,10 @@ import path from "node:path";
 import { getDb, getSqlite, closeDb } from "@/db";
 import { seedSeriesCatalog, upsertSeriesPayload } from "@/lib/ingestion/store";
 import { runIngestionSync } from "@/lib/ingestion/sync";
+import { fetchCboeAll } from "@/lib/providers/cboe";
 import { fetchShillerSeries } from "@/lib/providers/shiller";
 import { YahooMarketProvider } from "@/lib/providers/yahoo";
+import { refreshPhase3HistoryAndCalibration } from "@/lib/risk/history-cache";
 import { backfillRiskSnapshotsFromHistory } from "@/lib/risk/snapshots";
 
 function loadEnvLocal(): void {
@@ -50,11 +52,19 @@ async function main(): Promise<void> {
   }
   console.log(`S&P 500 (^GSPC) 1950+ backfill: ${spxCount} points`);
 
-  // 3. Full multi-year sync across Yahoo (2y), CBOE (2y), SSGA, and FRED (30y if key present)
+  // 2b. Full CBOE VIX history back to 1990
+  const cboeFull = await fetchCboeAll(0);
+  let cboeCount = 0;
+  for (const payload of cboeFull.payloads) {
+    cboeCount += upsertSeriesPayload(payload, sqlite);
+  }
+  console.log(`CBOE 1990+ backfill: ${cboeCount} points`);
+
+  // 3. Full multi-decade sync across Yahoo (2y), CBOE, SSGA, and FRED (80y back to 1946+)
   const outcomes = await runIngestionSync("all", {
     forceBypassCircuit: true,
     marketLookbackDays: 730,
-    fredLookbackYears: 35,
+    fredLookbackYears: 80,
   });
 
   for (const out of outcomes) {
@@ -65,6 +75,11 @@ async function main(): Promise<void> {
 
   const snapCount = backfillRiskSnapshotsFromHistory({ daysBack: 40, db, sqlite });
   console.log(`Risk snapshots backfilled: ${snapCount} trading days`);
+
+  const p3 = refreshPhase3HistoryAndCalibration({ db, sqlite });
+  console.log(
+    `Phase 3 cached: ${p3.calibration.totalObservations} weekly Core evals, ROC/AUC=${p3.calibration.rocAuc15in6m}, ${p3.analogs.analogCount} top analogs`
+  );
 
   closeDb();
   console.log("Backfill complete.");

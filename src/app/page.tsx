@@ -4,6 +4,7 @@ import { buildDemoSeriesMap } from "@/lib/ingestion/demo-data";
 import { buildIndicatorTilesFromSeriesMap, loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
 import { getUiPreferences } from "@/lib/preferences";
+import { getPhase3CachedBundle } from "@/lib/risk/history-cache";
 import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
 
 export const dynamic = "force-dynamic";
@@ -20,6 +21,7 @@ export default async function DashboardPage() {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
   });
   const riskPayload = getRiskDashboardPayload();
+  const phase3Bundle = getPhase3CachedBundle();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
@@ -27,6 +29,8 @@ export default async function DashboardPage() {
       <DashboardClient
         initialTiles={tiles}
         initialRisk={riskPayload}
+        initialCalibration={phase3Bundle.calibration}
+        initialAnalogs={phase3Bundle.analogs}
         initialMode={appMode.mode}
         initialHasFredKey={appMode.hasFredKey}
         timezone={prefs.timezone}

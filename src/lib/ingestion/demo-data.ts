@@ -179,3 +179,174 @@ export function buildDemoHealthRows(): ProviderHealthRow[] {
     },
   ];
 }
+
+/**
+ * Deterministic multi-decade DEMO fixture (1925–2026) used exclusively in APP_MODE=demo
+ * so Phase 3 crash episode detection, Core 1990+ calibration, reliability curves, ROC/AUC,
+ * and historical analog search run end-to-end with zero external keys.
+ */
+export function buildDemoHistorySeriesMap(): Map<
+  string,
+  Array<{ observedAt: string; value: number }>
+> {
+  const shortMap = buildDemoSeriesMap();
+  const map = new Map<string, Array<{ observedAt: string; value: number }>>(shortMap);
+
+  const crashRegimes = [
+    { peakY: 1929.7, troughY: 1932.5, depth: 0.82 },
+    { peakY: 1973.05, troughY: 1974.75, depth: 0.45 },
+    { peakY: 1987.65, troughY: 1987.92, depth: 0.31 },
+    { peakY: 2000.25, troughY: 2002.78, depth: 0.46 },
+    { peakY: 2007.8, troughY: 2009.2, depth: 0.54 },
+    { peakY: 2011.35, troughY: 2011.75, depth: 0.18 },
+    { peakY: 2018.72, troughY: 2018.97, depth: 0.19 },
+    { peakY: 2020.14, troughY: 2020.23, depth: 0.33 },
+    { peakY: 2022.02, troughY: 2022.78, depth: 0.25 },
+    { peakY: 2025.13, troughY: 2025.27, depth: 0.18 },
+  ];
+
+  const stressLevelAtFracYear = (yf: number): number => {
+    let s = 0;
+    for (const c of crashRegimes) {
+      // Pre-crash tightening lead-up + active selloff window
+      const leadStart = c.peakY - 0.45;
+      if (yf >= leadStart && yf <= c.troughY + 0.15) {
+        const center = c.peakY + (c.troughY - c.peakY) * 0.65;
+        const peakDist = Math.abs(yf - center);
+        const span = 0.14;
+        const intensity = Math.min(1, Math.pow(c.depth / 0.54, 1.6));
+        const w = intensity * Math.exp(-(peakDist * peakDist) / (2 * span * span));
+        if (w > s) s = w;
+      }
+    }
+    return s;
+  };
+
+  const drawdownMultAtFracYear = (yf: number): number => {
+    let mult = 1;
+    for (const c of crashRegimes) {
+      const recEnd = c.troughY + (c.troughY - c.peakY) * 1.4;
+      if (yf >= c.peakY && yf <= recEnd) {
+        const downFrac =
+          yf <= c.troughY
+            ? (yf - c.peakY) / Math.max(0.05, c.troughY - c.peakY)
+            : 1 - (yf - c.troughY) / Math.max(0.1, recEnd - c.troughY);
+        const m = 1 - c.depth * Math.max(0, Math.min(1, downFrac));
+        if (m < mult) mult = m;
+      }
+    }
+    return mult;
+  };
+
+  // Shiller monthly 1925-01 to 2024-09
+  const shillerPrices: Array<{ observedAt: string; value: number }> = [];
+  const shillerCapes: Array<{ observedAt: string; value: number }> = [];
+  const shillerCpi: Array<{ observedAt: string; value: number }> = [];
+  const shillerRate: Array<{ observedAt: string; value: number }> = [];
+  for (let y = 1925; y <= 2024; y += 1) {
+    for (let m = 1; m <= 12; m += 1) {
+      if (y === 2024 && m > 9) break;
+      const yf = y + (m - 0.5) / 12;
+      const iso = `${y}-${String(m).padStart(2, "0")}-01T00:00:00.000Z`;
+      const trendPrice = 15 * Math.exp(0.061 * (yf - 1925));
+      const mult = drawdownMultAtFracYear(yf);
+      const stress = stressLevelAtFracYear(yf);
+      shillerPrices.push({
+        observedAt: iso,
+        value: Math.round(trendPrice * mult * 100) / 100,
+      });
+      const capeBase = 16 + 14 * Math.max(0, Math.sin((yf - 1985) * 0.08)) + (yf > 1995 ? 8 : 0);
+      shillerCapes.push({
+        observedAt: iso,
+        value: Math.round((capeBase * (0.7 + 0.3 * mult) + stress * 6) * 100) / 100,
+      });
+      shillerCpi.push({
+        observedAt: iso,
+        value: Math.round(17 * Math.exp(0.03 * (yf - 1925)) * 100) / 100,
+      });
+      shillerRate.push({
+        observedAt: iso,
+        value:
+          Math.round((4.2 + 3.5 * Math.exp(-Math.pow((yf - 1982) / 15, 2)) + stress * 0.8) * 100) /
+          100,
+      });
+    }
+  }
+  map.set("shiller:SP_PRICE", shillerPrices);
+  map.set("shiller:CAPE", shillerCapes);
+  map.set("shiller:CPI", shillerCpi);
+  map.set("shiller:RATE", shillerRate);
+
+  // Build 1985-01-02 to 2026-11-25 trading-day grid (~2-day step -> ~5,300 bars, fast + realistic)
+  const spxPts: Array<{ observedAt: string; value: number }> = [];
+  const vixPts: Array<{ observedAt: string; value: number }> = [];
+  const baaPts: Array<{ observedAt: string; value: number }> = [];
+  const curvePts: Array<{ observedAt: string; value: number }> = [];
+  const dgs10Pts: Array<{ observedAt: string; value: number }> = [];
+  const unratePts: Array<{ observedAt: string; value: number }> = [];
+  const sahmPts: Array<{ observedAt: string; value: number }> = [];
+  const cpiPts: Array<{ observedAt: string; value: number }> = [];
+
+  const startMs = Date.parse("1985-01-02T00:00:00Z");
+  const endMs = Date.parse("2026-11-25T00:00:00Z");
+  let prevYm = "";
+
+  for (let tMs = startMs; tMs <= endMs; tMs += 3 * 86_400_000) {
+    const dt = new Date(tMs);
+    const iso = `${dt.toISOString().slice(0, 10)}T00:00:00.000Z`;
+    const yf = 1985 + (tMs - startMs) / (365.25 * 86_400_000);
+    const stress = stressLevelAtFracYear(yf);
+    const ddMult = drawdownMultAtFracYear(yf);
+    const wave = 1 + 0.015 * Math.sin(yf * 11.3);
+
+    const trendSpx = 180 * Math.exp(0.088 * (yf - 1985));
+    spxPts.push({
+      observedAt: iso,
+      value: Math.round(trendSpx * ddMult * wave * 100) / 100,
+    });
+    vixPts.push({
+      observedAt: iso,
+      value: Math.round((15.5 + stress * 24 + 2.2 * Math.sin(yf * 7.1)) * 100) / 100,
+    });
+    baaPts.push({
+      observedAt: iso,
+      value: Math.round((165 + stress * 210 + 18 * Math.cos(yf * 5.2)) * 100) / 100,
+    });
+    curvePts.push({
+      observedAt: iso,
+      value: Math.round((0.85 - stress * 1.45 + 0.3 * Math.sin(yf * 1.9)) * 100) / 100,
+    });
+    dgs10Pts.push({
+      observedAt: iso,
+      value: Math.round((3.8 + 2.5 * Math.exp(-(yf - 1985) / 16) + stress * 0.7) * 100) / 100,
+    });
+
+    const ym = iso.slice(0, 7);
+    if (ym !== prevYm) {
+      prevYm = ym;
+      unratePts.push({
+        observedAt: `${ym}-01T00:00:00.000Z`,
+        value: Math.round((4.1 + stress * 2.4 + 0.4 * Math.sin(yf * 1.2)) * 10) / 10,
+      });
+      sahmPts.push({
+        observedAt: `${ym}-01T00:00:00.000Z`,
+        value: Math.round((0.08 + stress * 0.72) * 100) / 100,
+      });
+      cpiPts.push({
+        observedAt: `${ym}-01T00:00:00.000Z`,
+        value: Math.round(107 * Math.exp(0.027 * (yf - 1985) + stress * 0.025) * 100) / 100,
+      });
+    }
+  }
+
+  map.set("yahoo:^GSPC", spxPts);
+  map.set("fred:VIXCLS", vixPts);
+  map.set("fred:BAA10Y", baaPts);
+  map.set("fred:T10Y2Y", curvePts);
+  map.set("fred:DGS10", dgs10Pts);
+  map.set("fred:UNRATE", unratePts);
+  map.set("fred:SAHMREALTIME", sahmPts);
+  map.set("fred:CPIAUCSL", cpiPts);
+
+  return map;
+}

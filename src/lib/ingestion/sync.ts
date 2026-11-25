@@ -320,6 +320,11 @@ export async function runIngestionSync(
     const { computeAndSaveRiskSnapshot } = await import("@/lib/risk/snapshots");
     computeAndSaveRiskSnapshot({ db, sqlite });
 
+    if (scope === "all" || scope === "valuation") {
+      const { refreshPhase3HistoryAndCalibration } = await import("@/lib/risk/history-cache");
+      refreshPhase3HistoryAndCalibration({ db, sqlite });
+    }
+
     return outcomes;
   };
 

@@ -83,6 +83,32 @@ function ensureDbSchema(sqlite: Database.Database): void {
 
     CREATE INDEX IF NOT EXISTS idx_snapshots_date
       ON snapshots(as_of_date DESC);
+
+    CREATE TABLE IF NOT EXISTS crash_episodes (
+      id TEXT PRIMARY KEY NOT NULL,
+      label TEXT NOT NULL,
+      source_basis TEXT NOT NULL,
+      peak_date TEXT NOT NULL,
+      trough_date TEXT NOT NULL,
+      recovery_date TEXT,
+      peak_price REAL NOT NULL,
+      trough_price REAL NOT NULL,
+      depth_pct REAL NOT NULL,
+      days_down INTEGER NOT NULL,
+      days_to_recovery INTEGER,
+      peak_vector_json TEXT NOT NULL,
+      trough_vector_json TEXT NOT NULL,
+      cause_note TEXT NOT NULL,
+      is_note_edited INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS calibration_cache (
+      id TEXT PRIMARY KEY NOT NULL,
+      as_of_date TEXT NOT NULL,
+      computed_at_utc TEXT NOT NULL,
+      payload_json TEXT NOT NULL
+    );
   `);
 }
 

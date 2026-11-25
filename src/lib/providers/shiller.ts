@@ -31,6 +31,8 @@ export function parseShillerYearMonth(rawDate: unknown): string | null {
 export interface ParsedShillerWorkbook {
   pricePoints: NormalizedPoint[];
   capePoints: NormalizedPoint[];
+  cpiPoints: NormalizedPoint[];
+  ratePoints: NormalizedPoint[];
 }
 
 export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook {
@@ -43,10 +45,14 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
   const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true });
   const priceMeta = SERIES_MAP.get("shiller:SP_PRICE")!;
   const capeMeta = SERIES_MAP.get("shiller:CAPE")!;
+  const cpiMeta = SERIES_MAP.get("shiller:CPI");
+  const rateMeta = SERIES_MAP.get("shiller:RATE");
 
   let headerRowIdx = -1;
   let dateCol = 0;
   let priceCol = 1;
+  let cpiCol = 4;
+  let rateCol = 6;
   let capeCol = 12;
 
   for (let i = 0; i < Math.min(20, rows.length); i += 1) {
@@ -61,6 +67,8 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
       headerRowIdx = i;
       dateCol = normalized.indexOf("DATE");
       priceCol = normalized.indexOf("P");
+      if (normalized.includes("CPI")) cpiCol = normalized.indexOf("CPI");
+      if (normalized.includes("RATE")) rateCol = normalized.indexOf("RATE");
       capeCol = normalized.indexOf("CAPE");
       break;
     }
@@ -72,6 +80,8 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
 
   const pricePoints: NormalizedPoint[] = [];
   const capePoints: NormalizedPoint[] = [];
+  const cpiPoints: NormalizedPoint[] = [];
+  const ratePoints: NormalizedPoint[] = [];
 
   for (let i = headerRowIdx + 1; i < rows.length; i += 1) {
     const row = rows[i];
@@ -111,11 +121,41 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
         rawUnit: capeMeta.rawUnit,
       });
     }
+
+    const rawCpi = Number(row[cpiCol]);
+    if (
+      cpiMeta &&
+      Number.isFinite(rawCpi) &&
+      rawCpi >= cpiMeta.sanityRange.min &&
+      rawCpi <= cpiMeta.sanityRange.max
+    ) {
+      cpiPoints.push({
+        observedAt: validated.observedAt,
+        value: Math.round(rawCpi * 1000) / 1000,
+        rawUnit: cpiMeta.rawUnit,
+      });
+    }
+
+    const rawRate = Number(row[rateCol]);
+    if (
+      rateMeta &&
+      Number.isFinite(rawRate) &&
+      rawRate >= rateMeta.sanityRange.min &&
+      rawRate <= rateMeta.sanityRange.max
+    ) {
+      ratePoints.push({
+        observedAt: validated.observedAt,
+        value: Math.round(rawRate * 1000) / 1000,
+        rawUnit: rateMeta.rawUnit,
+      });
+    }
   }
 
   return {
     pricePoints: pricePoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
     capePoints: capePoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
+    cpiPoints: cpiPoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
+    ratePoints: ratePoints.sort((a, b) => a.observedAt.localeCompare(b.observedAt)),
   };
 }
 
@@ -169,43 +209,85 @@ export async function fetchShillerSeries(lookbackMonths = 360): Promise<{
         lookbackMonths > 0 ? parsed.pricePoints.slice(-lookbackMonths) : parsed.pricePoints;
       const capeSlice =
         lookbackMonths > 0 ? parsed.capePoints.slice(-lookbackMonths) : parsed.capePoints;
+      const cpiSlice =
+        lookbackMonths > 0 ? parsed.cpiPoints.slice(-lookbackMonths) : parsed.cpiPoints;
+      const rateSlice =
+        lookbackMonths > 0 ? parsed.ratePoints.slice(-lookbackMonths) : parsed.ratePoints;
 
       const spMeta = SERIES_MAP.get("shiller:SP_PRICE")!;
       const capeMeta = SERIES_MAP.get("shiller:CAPE")!;
+      const cpiMeta = SERIES_MAP.get("shiller:CPI");
+      const rateMeta = SERIES_MAP.get("shiller:RATE");
+
+      const payloads: NormalizedSeriesPayload[] = [
+        {
+          seriesId: spMeta.seriesId,
+          provider: spMeta.provider,
+          externalId: spMeta.externalId,
+          name: spMeta.name,
+          category: spMeta.category,
+          unit: spMeta.unit,
+          frequency: spMeta.frequency,
+          sourceName: spMeta.sourceName,
+          sourceUrl: spMeta.sourceUrl,
+          isDelayed: false,
+          lastVerifiedAt: spMeta.lastVerifiedAt,
+          points: priceSlice,
+        },
+        {
+          seriesId: capeMeta.seriesId,
+          provider: capeMeta.provider,
+          externalId: capeMeta.externalId,
+          name: capeMeta.name,
+          category: capeMeta.category,
+          unit: capeMeta.unit,
+          frequency: capeMeta.frequency,
+          sourceName: capeMeta.sourceName,
+          sourceUrl: capeMeta.sourceUrl,
+          isDelayed: false,
+          lastVerifiedAt: capeMeta.lastVerifiedAt,
+          points: capeSlice,
+        },
+      ];
+
+      if (cpiMeta && cpiSlice.length > 0) {
+        payloads.push({
+          seriesId: cpiMeta.seriesId,
+          provider: cpiMeta.provider,
+          externalId: cpiMeta.externalId,
+          name: cpiMeta.name,
+          category: cpiMeta.category,
+          unit: cpiMeta.unit,
+          frequency: cpiMeta.frequency,
+          sourceName: cpiMeta.sourceName,
+          sourceUrl: cpiMeta.sourceUrl,
+          isDelayed: false,
+          lastVerifiedAt: cpiMeta.lastVerifiedAt,
+          points: cpiSlice,
+        });
+      }
+
+      if (rateMeta && rateSlice.length > 0) {
+        payloads.push({
+          seriesId: rateMeta.seriesId,
+          provider: rateMeta.provider,
+          externalId: rateMeta.externalId,
+          name: rateMeta.name,
+          category: rateMeta.category,
+          unit: rateMeta.unit,
+          frequency: rateMeta.frequency,
+          sourceName: rateMeta.sourceName,
+          sourceUrl: rateMeta.sourceUrl,
+          isDelayed: false,
+          lastVerifiedAt: rateMeta.lastVerifiedAt,
+          points: rateSlice,
+        });
+      }
 
       return {
         endpoint: usedUrl,
         statusCode: res.status,
-        payloads: [
-          {
-            seriesId: spMeta.seriesId,
-            provider: spMeta.provider,
-            externalId: spMeta.externalId,
-            name: spMeta.name,
-            category: spMeta.category,
-            unit: spMeta.unit,
-            frequency: spMeta.frequency,
-            sourceName: spMeta.sourceName,
-            sourceUrl: spMeta.sourceUrl,
-            isDelayed: false,
-            lastVerifiedAt: spMeta.lastVerifiedAt,
-            points: priceSlice,
-          },
-          {
-            seriesId: capeMeta.seriesId,
-            provider: capeMeta.provider,
-            externalId: capeMeta.externalId,
-            name: capeMeta.name,
-            category: capeMeta.category,
-            unit: capeMeta.unit,
-            frequency: capeMeta.frequency,
-            sourceName: capeMeta.sourceName,
-            sourceUrl: capeMeta.sourceUrl,
-            isDelayed: false,
-            lastVerifiedAt: capeMeta.lastVerifiedAt,
-            points: capeSlice,
-          },
-        ],
+        payloads,
       };
     } catch (err) {
       lastError = err instanceof Error ? err.message : "Failed to parse Shiller Excel workbook";

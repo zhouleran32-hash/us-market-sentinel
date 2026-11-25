@@ -7,7 +7,11 @@ const ALL_ROUTES = [
   { href: "/risk", navLabel: "Risk Breakdown", heading: "Risk Breakdown" },
   { href: "/indicators", navLabel: "Indicators", heading: "Indicators" },
   { href: "/scenarios", navLabel: "Scenarios", heading: "Scenarios & Stress Lab" },
-  { href: "/history", navLabel: "History & Analogs", heading: "History & Analogs" },
+  {
+    href: "/history",
+    navLabel: "History & Analogs",
+    heading: /History, Crash Episodes & Analogs/i,
+  },
   { href: "/news", navLabel: "News", heading: "News Intelligence" },
   { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
   { href: "/opportunities", navLabel: "Opportunities", heading: "Opportunities & Payoff Lab" },
@@ -98,14 +102,35 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
     expect(hasOverflow, `Horizontal overflow on ${route.href}`).toBe(false);
   }
 
-  // Verify Phase 2 Dashboard hero gauge, waterfall, category bars & Top 5 contributors
+  // Verify Phase 2 & Phase 3 Dashboard hero gauge, calibrated probabilities, waterfall, & analogs
   await page.goto("/");
   await expect(page.getByText("Composite Crash Risk")).toBeVisible();
+  await expect(page.getByText("Calibrated Drawdown Probabilities")).toBeVisible();
+  await expect(page.getByText("P(≥10% drop in 3 months)")).toBeVisible();
+  await expect(page.getByText("P(≥20% drop in 6 months)")).toBeVisible();
+  await expect(page.getByText("P(≥30% drop in 12 months)")).toBeVisible();
   await expect(page.getByText("What Changed Waterfall")).toBeVisible();
   await expect(page.getByText("9 Risk Pillars (0–10)")).toBeVisible();
   await expect(page.getByText("Top 5 Risk Contributors")).toBeVisible();
   await page.getByRole("tab", { name: "Since Last Week" }).click();
   await page.getByRole("tab", { name: "Since Yesterday" }).click();
+
+  // Verify Phase 3 /history analogs, "Are Conditions Similar?" selector, crash library, and /methodology
+  await page.goto("/history");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /History, Crash Episodes & Analogs/i })
+  ).toBeVisible();
+  await expect(page.getByText(/Top 5 Historical Analogs/i)).toBeVisible();
+  await expect(page.getByText(/Today vs Historical Peak/i)).toBeVisible();
+  await expect(page.getByText("Detected ≥15% Crash Episode Library")).toBeVisible();
+
+  await page.goto("/methodology");
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Methodology & Calibration" })
+  ).toBeVisible();
+  await expect(page.getByText(/Reliability \(Calibration\) Curve/i)).toBeVisible();
+  await expect(page.getByText(/ROC \/ AUC/i)).toBeVisible();
+  await expect(page.getByText(/Empirical Drawdown Matrix/i)).toBeVisible();
 
   // Verify Phase 2 /risk and Show the Math reproducible table
   await page.goto("/risk");
