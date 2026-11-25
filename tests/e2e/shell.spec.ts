@@ -1,0 +1,106 @@
+import { expect, test } from "@playwright/test";
+
+const TEST_PASSWORD = "e2e-test-password-2026";
+
+const ALL_ROUTES = [
+  { href: "/", navLabel: "Dashboard", heading: "Market-Risk Command Center" },
+  { href: "/risk", navLabel: "Risk Breakdown", heading: "Risk Breakdown" },
+  { href: "/indicators", navLabel: "Indicators", heading: "Indicators" },
+  { href: "/scenarios", navLabel: "Scenarios", heading: "Scenarios & Stress Lab" },
+  { href: "/history", navLabel: "History & Analogs", heading: "History & Analogs" },
+  { href: "/news", navLabel: "News", heading: "News Intelligence" },
+  { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
+  { href: "/opportunities", navLabel: "Opportunities", heading: "Opportunities & Payoff Lab" },
+  { href: "/portfolio", navLabel: "Portfolio", heading: "Portfolio Stress Test" },
+  { href: "/calendar", navLabel: "Calendar", heading: "Macro & Earnings Calendar" },
+  { href: "/alerts", navLabel: "Alerts", heading: "Alerts & Briefings" },
+  { href: "/prediction-log", navLabel: "Prediction Log", heading: "Prediction Log & Journal" },
+  { href: "/settings", navLabel: "Settings", heading: "Settings" },
+  { href: "/health", navLabel: "Health", heading: "System & Provider Health" },
+];
+
+test("enforces single-user password gate and rejects invalid credentials", async ({
+  page,
+  request,
+}) => {
+  const unauthApi = await request.get("/api/status");
+  expect(unauthApi.status()).toBe(401);
+
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login/);
+  await page.waitForLoadState("networkidle");
+
+  await page.getByLabel("Dashboard Password").fill("wrong-password");
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page.locator("#login-error")).toContainText("Incorrect password");
+});
+
+test("loads all 14 DEMO routes with zero console errors and persists UI preferences", async ({
+  page,
+  isMobile,
+}) => {
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page).toHaveURL("/");
+
+  await expect(page.getByText("DEMO DATA")).toBeVisible();
+  await expect(page.getByText(/US Market:/)).toBeVisible();
+  await expect(page.getByText(/Educational market-risk tool only/i)).toBeVisible();
+  await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("HKT");
+
+  // Toggle timezone (HKT -> ET) and theme (Dark -> Light) and confirm persistence on reload
+  await page.getByRole("button", { name: /Switch timezone/i }).click();
+  await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("ET");
+
+  await page.getByRole("button", { name: /Switch to light theme/i }).click();
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+
+  await page.reload();
+  await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("ET");
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+
+  // Toggle back to HKT + Dark
+  await page.getByRole("button", { name: /Switch timezone/i }).click();
+  await page.getByRole("button", { name: /Switch to dark theme/i }).click();
+  await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("HKT");
+
+  for (const route of ALL_ROUTES) {
+    if (isMobile) {
+      await page.getByRole("button", { name: "Open navigation menu" }).click();
+      await page
+        .getByRole("dialog", { name: "Navigation menu" })
+        .getByRole("link", { name: new RegExp(`^${route.navLabel}`) })
+        .click();
+    } else {
+      await page
+        .getByRole("navigation", { name: "Main navigation" })
+        .getByRole("link", { name: new RegExp(`^${route.navLabel}`) })
+        .click();
+    }
+    await expect(page).toHaveURL(route.href);
+    await expect(page.getByRole("heading", { level: 1, name: route.heading })).toBeVisible();
+
+    const hasOverflow = await page.evaluate(() => {
+      return document.documentElement.scrollWidth > window.innerWidth + 1;
+    });
+    expect(hasOverflow, `Horizontal overflow on ${route.href}`).toBe(false);
+  }
+
+  await page.getByRole("button", { name: /Lock/i }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
+  expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
+});

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "mode": "DEMO",
+  "asOfUtc": "2026-11-25T12:00:00.000Z",
+  "headline": {
+    "compositeScore": null,
+    "band": "Phase 0 Shell",
+    "note": "Composite risk scoring activates in Phase 2 after live or historical series are loaded in Phase 1."
+  },
+  "watchlistPreview": [
+    "SPY",
+    "QQQ",
+    "BRK-B",
+    "MSFT",
+    "TSLA",
+    "SNDK",
+    "PLTR",
+    "MU",
+    "NVDA",
+    "AMZN",
+    "GOOGL"
+  ],
+  "phaseStatus": {
+    "currentPhase": 0,
+    "label": "Phase 0: App Shell & Security Ready",
+    "description": "Single-user authentication, local SQLite storage, HKT/ET market calendar, and all 14 navigation routes are active."
+  },
+  "sampleTiles": [
+    {
+      "id": "hy_oas",
+      "label": "High-Yield OAS (Sample Placeholder)",
+      "value": "Sample pending Phase 1",
+      "unit": "bps",
+      "source": "FRED (BAMLH0A0HYM2)",
+      "sourceUrl": "https://fred.stlouisfed.org/series/BAMLH0A0HYM2",
+      "asOfUtc": "2026-11-25T12:00:00.000Z",
+      "isSample": true
+    },
+    {
+      "id": "dgs10",
+      "label": "10Y Treasury Yield (Sample Placeholder)",
+      "value": "Sample pending Phase 1",
+      "unit": "%",
+      "source": "FRED (DGS10)",
+      "sourceUrl": "https://fred.stlouisfed.org/series/DGS10",
+      "asOfUtc": "2026-11-25T12:00:00.000Z",
+      "isSample": true
+    },
+    {
+      "id": "vix",
+      "label": "CBOE VIX (Sample Placeholder)",
+      "value": "Sample pending Phase 1",
+      "unit": "index pts",
+      "source": "CBOE / Yahoo (^VIX)",
+      "sourceUrl": "https://www.cboe.com/tradable_products/vix/",
+      "asOfUtc": "2026-11-25T12:00:00.000Z",
+      "isSample": true
+    },
+    {
+      "id": "spx_200d",
+      "label": "S&P 500 vs 200-Day Avg (Sample Placeholder)",
+      "value": "Sample pending Phase 1",
+      "unit": "%",
+      "source": "Yahoo / Stooq (^GSPC)",
+      "sourceUrl": "https://finance.yahoo.com/quote/%5EGSPC",
+      "asOfUtc": "2026-11-25T12:00:00.000Z",
+      "isSample": true
+    }
+  ]
+}

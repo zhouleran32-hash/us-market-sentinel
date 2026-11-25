@@ -1,0 +1,10 @@
+.next/
+node_modules/
+data/
+playwright-report/
+test-results/
+coverage/
+next-env.d.ts
+SPEC.md
+AGENTS.md
+CHANGELOG.md

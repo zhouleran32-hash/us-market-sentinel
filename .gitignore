@@ -1,0 +1,25 @@
+# Dependencies & build output
+node_modules/
+.next/
+out/
+build/
+
+# Private secrets (never commit API keys or passwords)
+.env
+.env.local
+.env.*.local
+
+# Local SQLite database and backups
+data/app.db*
+data/backups/
+
+# Logs and test reports
+*.log
+npm-debug.log*
+playwright-report/
+test-results/
+coverage/
+tsconfig.tsbuildinfo
+
+# macOS clutter
+.DS_Store
