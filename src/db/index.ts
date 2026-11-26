@@ -342,6 +342,24 @@ function ensureDbSchema(sqlite: Database.Database): void {
       note TEXT,
       created_at_utc TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS quant_model_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      model_id TEXT NOT NULL,
+      as_of_date TEXT NOT NULL,
+      computed_at_utc TEXT NOT NULL,
+      status TEXT NOT NULL,
+      evidence_label TEXT NOT NULL,
+      primary_value REAL,
+      primary_unit TEXT NOT NULL DEFAULT '',
+      params_json TEXT NOT NULL,
+      result_json TEXT NOT NULL,
+      reproducibility_json TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_quant_model_runs_model_time
+      ON quant_model_runs (model_id, computed_at_utc DESC);
   `);
 
   // Idempotent Phase 8 column upgrades for existing local SQLite databases

@@ -1,0 +1,32 @@
+[project]
+name = "crash-risk-quant-service"
+version = "0.1.0"
+description = "Experimental quantitative & physics-inspired market-risk models for Crash-Risk Command Center"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi==0.165.0",
+  "uvicorn==0.54.0",
+  "pydantic==2.14.4",
+  "numpy>=2.2,<2.6",
+  "scipy>=1.15,<1.19",
+  "pandas>=2.2,<3.2",
+  "statsmodels==0.15.0",
+  "arch==9.0.0",
+]
+
+[dependency-groups]
+dev = [
+  "ruff==0.17.6",
+  "pytest==9.2.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

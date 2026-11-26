@@ -17,6 +17,7 @@ export interface NavItem {
     | "bell"
     | "clipboard-list"
     | "book-open"
+    | "flask-conical"
     | "shield-check"
     | "settings"
     | "heart-pulse";
@@ -81,6 +82,15 @@ export const NAV_ITEMS: NavItem[] = [
     iconName: "book-open",
     phase: 3,
     summary: "Calibration reliability curve, ROC/AUC, lead times, and sample-size caveats.",
+  },
+  {
+    href: "/quant-lab",
+    label: "Quant Lab",
+    group: "Research",
+    iconName: "flask-conical",
+    phase: 10,
+    summary:
+      "Ten experimental econometric and physics-inspired crash models with walk-forward tests.",
   },
   {
     href: "/opportunities",

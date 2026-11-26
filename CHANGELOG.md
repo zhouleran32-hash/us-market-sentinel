@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.10.0] - 2026-11-26 (Phase 10: Experimental Quant Lab — 10 Core Models & Walk-Forward Testing)
+### Added
+- **Python 3.12 Quantitative Microservice (`/quant-service`):**
+  - Built isolated `uv`-managed FastAPI + Pydantic v2 analytics server (`quant-service/app/main.py`) pinned strictly to `fastapi==0.165.0`, `uvicorn==0.54.0`, `numpy`, `scipy`, `pandas`, `statsmodels==0.15.0`, and `arch==9.0.0`.
+  - Implemented shared causal expanding-window walk-forward harness (`quant-service/app/walkforward.py`) re-fitting models every 21 trading days with zero look-ahead bias, circular block-bootstrap 90% ROC AUC confidence intervals, paired Core baseline delta AUC comparisons, two-era stability checks, and automated Evidence classification (`Strong` / `Moderate` / `Weak` / `No evidence`).
+  - Implemented all 10 Core experimental models from `SPEC.md 2.19`:
+    1. `gjr-garch`: Asymmetric Student-t GJR-GARCH(1,1) conditional volatility, 1–60d curve, VRP vs VIX, Monte Carlo −3% day odds.
+    2. `markov-regime`: 2-state and 3-state Hamilton Markov switching models on 5-day SPX returns with filtered probabilities, transition heatmaps, and 21-day matrix forecasts.
+    3. `lppls`: Filimonov-Sornette reduced LPPLS bubble detector across `[30..750]d` rolling windows with damping & oscillation physical filters plus mirrored negative-bubble scan.
+    4. `critical-slowing`: Causal detrending across `log(VIX)`, `BAA10Y`, and 20d realized vol computing rolling AR(1) autocorrelation, relaxation time `τ`, skewness, and 250d Kendall `τ` trends.
+    5. `absorption-ratio`: 500d rolling SPDR 11-sector correlation eigendecomposition, `ΔAR`, Marchenko-Pastur `λ±` bounds, and 1st eigenvector sector loadings.
+    6. `evt-pot`: Declustered Peaks-Over-Threshold Generalized Pareto tail model comparing Pareto vs Gaussian 99%/99.9% VaR & Expected Shortfall, crash return periods, threshold stability, and optional local portfolio dollar VaR/ES.
+    7. `kalman-filter`: One-sided causal dynamic QQQ/SPY `(α_t, β_t)` filter (`±2σ` band) paired with `statsmodels` Local Linear Trend drift & signal-to-noise ratio.
+    8. `ou-mean-reversion`: Discrete AR(1) Ornstein-Uhlenbeck half-life, equilibrium `μ`, and z-score comparisons over 5-year vs 20-year windows across VIX, Baa spread, RSP/SPY breadth, and yield curve plus conditional reversion funnel.
+    9. `hurst-dfa`: Rolling 500d DFA-1 Hurst exponent on returns & `|returns|` with shuffled-surrogate 5th–95th null bands (marked `Informational` only).
+    10. `hawkes`: Recursive `O(M)` exponential Hawkes shock cascade (`r <= -2σ_t`) reporting `λ(t)/μ`, branching ratio `n = α/β`, and 10-day expected aftershocks.
+- **Next.js Integration, Caching & UI (`/quant-lab`, `/quant-lab/[modelId]`):**
+  - Added `quant_model_runs` SQLite table (`src/db/schema.ts`, `src/db/index.ts`), Zod-validated client (`src/lib/quant/client.ts`), SQLite store & consensus builder (`src/lib/quant/store.ts`), `/api/quant-lab`, `/api/quant-lab/[modelId]`, and nightly weekday background caching in `src/lib/scheduler/index.ts` (22:25 UTC / 06:25 HKT).
+  - Kept headline Composite Crash Risk score strictly unaffected (`AGENTS.md`), surfaced Quant Consensus (`x of 10 models say Stress`) and promotion status (`SPEC.md 2.22`), added graceful `'Quant service offline'` fallback banner with exact one-line start command, rendered KaTeX equations (`katex@0.19.1`), crash-shaded trajectory charts, and companion diagnostics across Design System v2 templates.
+- **Security Audits & Verification (`THIRD_PARTY.md`, `quant-service/tests/`, `tests/`):**
+  - Added `THIRD_PARTY.md` documenting every pinned JS & Python package, license, and audit result (`pip-audit`: zero vulnerabilities). Added 12 Python synthetic recovery & zero-look-ahead tests (`pytest`) and 4 Vitest Quant Lab unit tests plus Playwright E2E coverage on `/quant-lab` and `/quant-lab/gjr-garch`.
+
 ## [0.9.0] - 2026-11-26 (Phase 8: Design System v2 Readability & Data Audit / Trust Checks)
 ### Added & Changed
 - **SPEC.md Planning & Addendum (`SPEC.md` Sections 2.16–2.22, 5.3–5.4):** Added full specifications for Design System v2, Data Audit & Trust Checks, Python Quant Lab, 3D Market Regimes, and acceptance gates.

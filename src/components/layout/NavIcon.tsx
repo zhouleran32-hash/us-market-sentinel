@@ -6,6 +6,7 @@ import {
   Calendar,
   ClipboardList,
   Compass,
+  FlaskConical,
   GitBranch,
   HeartPulse,
   History,
@@ -49,6 +50,8 @@ export function NavIcon({
       return <ClipboardList className={className} aria-hidden="true" />;
     case "book-open":
       return <BookOpen className={className} aria-hidden="true" />;
+    case "flask-conical":
+      return <FlaskConical className={className} aria-hidden="true" />;
     case "shield-check":
       return <ShieldCheck className={className} aria-hidden="true" />;
     case "settings":

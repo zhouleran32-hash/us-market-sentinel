@@ -157,6 +157,18 @@ export function startScheduler(): void {
     })
   );
 
+  // Nightly Quant Lab batch fit & SQLite caching (22:25 UTC Mon-Fri = 06:25 HKT)
+  tasks.push(
+    cron.schedule("25 22 * * 1-5", async () => {
+      try {
+        const { refreshAllQuantModelsBatch } = await import("@/lib/quant/store");
+        await refreshAllQuantModelsBatch().catch(() => undefined);
+      } catch {
+        // Quant service offline or unreachable; Next.js continues serving cached SQLite fits.
+      }
+    })
+  );
+
   globalThis.__crccSchedulerTasks = tasks;
 
   // On fresh server start, if DB has no points yet, kick off one initial non-blocking sync!

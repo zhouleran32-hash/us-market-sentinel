@@ -381,6 +381,21 @@ export const calendarEvents = sqliteTable("calendar_events", {
   createdAtUtc: text("created_at_utc").notNull(),
 });
 
+export const quantModelRuns = sqliteTable("quant_model_runs", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  modelId: text("model_id").notNull(),
+  asOfDate: text("as_of_date").notNull(),
+  computedAtUtc: text("computed_at_utc").notNull(),
+  status: text("status").notNull(),
+  evidenceLabel: text("evidence_label").notNull(),
+  primaryValue: real("primary_value"),
+  primaryUnit: text("primary_unit").notNull().default(""),
+  paramsJson: text("params_json").notNull(),
+  resultJson: text("result_json").notNull(),
+  reproducibilityJson: text("reproducibility_json").notNull(),
+  durationMs: integer("duration_ms").notNull().default(0),
+});
+
 export type CrashEpisodeRow = typeof crashEpisodes.$inferSelect;
 export type CalibrationCacheRow = typeof calibrationCache.$inferSelect;
 export type ScenarioSnapshotRow = typeof scenarioSnapshots.$inferSelect;
@@ -396,3 +411,4 @@ export type AlertEventRow = typeof alertEvents.$inferSelect;
 export type PredictionLogRow = typeof predictionLog.$inferSelect;
 export type UserPredictionRow = typeof userPredictions.$inferSelect;
 export type CalendarEventRow = typeof calendarEvents.$inferSelect;
+export type QuantModelRunRow = typeof quantModelRuns.$inferSelect;

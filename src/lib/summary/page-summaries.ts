@@ -177,3 +177,22 @@ export function summarizeAuditPage(params: {
   }
   return `${params.okCount} independent source cross-checks agree within tolerance (${params.warnCount} minor ${warnWord}) and Shiller official baseline age is ${params.capeAgeMonths} months.`;
 }
+
+export function summarizeQuantLabPage(
+  consensus: {
+    totalModels: number;
+    evaluatedCount: number;
+    stressCount: number;
+    watchCount: number;
+    strongEvidenceCount: number;
+  },
+  serviceOnline: boolean
+): string {
+  if (consensus.evaluatedCount === 0) {
+    return serviceOnline
+      ? "Python quantitative service is online and ready to compute the 10 experimental econometric and physics models on demand."
+      : "No cached quantitative model fits yet, and the optional Python quant service is currently offline.";
+  }
+  const statusState = serviceOnline ? "service online" : "showing cached fits (service offline)";
+  return `${consensus.stressCount} of ${consensus.totalModels} experimental models signal Stress (${consensus.watchCount} Watch) with ${consensus.strongEvidenceCount} showing Strong out-of-sample evidence (${statusState}).`;
+}

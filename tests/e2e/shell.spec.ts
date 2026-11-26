@@ -14,6 +14,7 @@ const ALL_ROUTES = [
   },
   { href: "/news", navLabel: "News", heading: "News Intelligence" },
   { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
+  { href: "/quant-lab", navLabel: "Quant Lab", heading: "Quant Lab" },
   {
     href: "/opportunities",
     navLabel: "Opportunities",
@@ -367,6 +368,49 @@ test("verifies Phase 6 & 7 workflows: Opportunities, Portfolio, Alerts, Predicti
   await expect(page.getByLabel("Trend and Momentum weight percentage")).toHaveValue("20");
   await page.getByRole("button", { name: "Reset Defaults" }).click();
   await expect(page.getByText(/Default weights reset saved\./i)).toBeVisible();
+
+  expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
+  expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
+});
+
+test("verifies Phase 10 Quant Lab overview, all 10 models, KaTeX equations, and offline fallback", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page).toHaveURL("/");
+
+  await page.goto("/quant-lab");
+  await expect(page.getByRole("heading", { level: 1, name: "Quant Lab" })).toBeVisible();
+  await expect(page.getByText(/Quant Consensus Summary/i)).toBeVisible();
+  await expect(page.getByText(/Model 1 of 10/i)).toBeVisible();
+  await expect(page.getByText(/Model 10 of 10/i)).toBeVisible();
+  await expect(page.getByTestId("quant-service-offline-banner")).toBeVisible();
+
+  await page.goto("/quant-lab/gjr-garch");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /GJR-GARCH Volatility & Crash-Tail Risk/i })
+  ).toBeVisible();
+  await expect(page.locator(".katex").first()).toBeVisible();
+  await expect(page.getByText(/Walk-Forward Evidence Against Core Baseline/i)).toBeVisible();
+  await expect(page.getByText(/Model Assumptions/i)).toBeVisible();
+  await expect(page.getByText(/Limits & Blind Spots/i)).toBeVisible();
+
+  const quantScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  const quantClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(quantScrollWidth).toBeLessThanOrEqual(quantClientWidth + 1);
 
   expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
   expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);

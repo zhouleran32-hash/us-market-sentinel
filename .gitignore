@@ -23,3 +23,9 @@ tsconfig.tsbuildinfo
 
 # macOS clutter
 .DS_Store
+
+# Python quant service environment and caches
+quant-service/.venv/
+quant-service/**/__pycache__/
+quant-service/.pytest_cache/
+quant-service/.ruff_cache/
