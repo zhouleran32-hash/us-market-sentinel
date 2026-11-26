@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import { Fira_Code, Fira_Sans } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import { getUiPreferences } from "@/lib/preferences";
 import "./globals.css";
 
-const firaSans = Fira_Sans({
+const inter = Inter({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
-  variable: "--font-fira-sans",
+  variable: "--font-inter",
   display: "swap",
 });
 
-const firaCode = Fira_Code({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
-  variable: "--font-fira-code",
+  variable: "--font-mono-code",
   display: "swap",
 });
 
@@ -33,10 +33,10 @@ export default async function RootLayout({
   return (
     <html
       lang="en"
-      className={`${firaSans.variable} ${firaCode.variable} ${prefs.theme === "dark" ? "dark" : ""}`}
+      className={`${inter.variable} ${jetbrainsMono.variable} ${prefs.theme === "dark" ? "dark" : ""}`}
       suppressHydrationWarning
     >
-      <body className="font-sans antialiased">{children}</body>
+      <body className="font-sans text-[15px] leading-relaxed antialiased">{children}</body>
     </html>
   );
 }

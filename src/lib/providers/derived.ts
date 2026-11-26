@@ -123,8 +123,9 @@ export function computeMonthlyYoY(points: SeriesPointInput[]): NormalizedPoint[]
 }
 
 /**
- * Estimate daily Shiller CAPE nowcast per SPEC.md 2.3:
- * today's CAPE = last Shiller CAPE * (S&P now / S&P for last Shiller month).
+ * Estimate daily Shiller CAPE nowcast per SPEC.md 2.3 & 2.17:
+ * today's CAPE = last official Shiller CAPE * (S&P now / Shiller S&P price for that exact CAPE month).
+ * Aligning on the exact latest official CAPE month avoids mismatches when Shiller publishes a provisional price month without CAPE.
  */
 export function computeCapeNowcast(
   shillerCape: SeriesPointInput[],
@@ -132,11 +133,26 @@ export function computeCapeNowcast(
   dailySpx: SeriesPointInput[]
 ): NormalizedPoint[] {
   if (shillerCape.length === 0 || shillerSpPrice.length === 0 || dailySpx.length === 0) return [];
-  const lastCape = [...shillerCape].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).at(-1);
-  const lastSp = [...shillerSpPrice]
-    .sort((a, b) => a.observedAt.localeCompare(b.observedAt))
-    .at(-1);
-  if (!lastCape || !lastSp || lastSp.value <= 0) return [];
+  const sortedCape = [...shillerCape].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+  const spByYm = new Map(
+    [...shillerSpPrice]
+      .sort((a, b) => a.observedAt.localeCompare(b.observedAt))
+      .map((p) => [p.observedAt.slice(0, 7), p])
+  );
+
+  // Pick the newest official CAPE observation that also has a matching Shiller price base.
+  let baseCape: SeriesPointInput | undefined;
+  let baseSp: SeriesPointInput | undefined;
+  for (let i = sortedCape.length - 1; i >= 0; i -= 1) {
+    const capePt = sortedCape[i]!;
+    const matchedSp = spByYm.get(capePt.observedAt.slice(0, 7));
+    if (matchedSp && matchedSp.value > 0) {
+      baseCape = capePt;
+      baseSp = matchedSp;
+      break;
+    }
+  }
+  if (!baseCape || !baseSp) return [];
 
   const recentSpx = [...dailySpx]
     .sort((a, b) => a.observedAt.localeCompare(b.observedAt))
@@ -144,7 +160,7 @@ export function computeCapeNowcast(
 
   return recentSpx.map((pt) => ({
     observedAt: pt.observedAt,
-    value: Math.round(lastCape.value * (pt.value / lastSp.value) * 100) / 100,
+    value: Math.round(baseCape.value * (pt.value / baseSp.value) * 100) / 100,
     rawUnit: "x",
   }));
 }

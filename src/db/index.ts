@@ -78,7 +78,9 @@ function ensureDbSchema(sqlite: Database.Database): void {
       relief_adj REAL NOT NULL DEFAULT 0,
       category_scores_json TEXT NOT NULL,
       indicator_details_json TEXT NOT NULL,
-      weights_json TEXT NOT NULL
+      weights_json TEXT NOT NULL,
+      data_snapshot_hash TEXT,
+      code_version TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_snapshots_date
@@ -341,6 +343,18 @@ function ensureDbSchema(sqlite: Database.Database): void {
       created_at_utc TEXT NOT NULL
     );
   `);
+
+  // Idempotent Phase 8 column upgrades for existing local SQLite databases
+  const snapshotCols = sqlite.prepare("PRAGMA table_info(snapshots)").all() as Array<{
+    name: string;
+  }>;
+  const existingSnapshotColNames = new Set(snapshotCols.map((c) => c.name));
+  if (!existingSnapshotColNames.has("data_snapshot_hash")) {
+    sqlite.exec("ALTER TABLE snapshots ADD COLUMN data_snapshot_hash TEXT;");
+  }
+  if (!existingSnapshotColNames.has("code_version")) {
+    sqlite.exec("ALTER TABLE snapshots ADD COLUMN code_version TEXT;");
+  }
 }
 
 export function createDbConnection(dbPath: string): {

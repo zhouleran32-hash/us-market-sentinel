@@ -27,6 +27,8 @@ export default async function HealthPage() {
           seriesPointCount: data.seriesPointCount,
           populatedSeriesCount: data.populatedSeriesCount,
           totalCatalogSeries: data.totalCatalogSeries,
+          freshnessByProvider: appMode.mode === "DEMO" ? [] : data.freshnessByProvider,
+          sanityReport: data.sanityReport,
         }}
         timezone={prefs.timezone}
       />

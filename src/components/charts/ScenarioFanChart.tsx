@@ -12,6 +12,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatCurrency, formatNumber } from "@/lib/format";
 import type { FanStepPoint } from "@/lib/scenarios/types";
 
 const subscribeNoop = () => () => {};
@@ -49,19 +50,21 @@ function FanTooltip({
   const pt = payload[0]?.payload;
   if (!pt) return null;
   const fmt = (n: number) =>
-    symbol === "SPX" ? Math.round(n).toLocaleString() : `$${n.toFixed(1)}`;
+    symbol === "SPX"
+      ? `${formatNumber(n, { decimals: 0 })} points`
+      : formatCurrency(n, { decimals: 1 });
 
   return (
-    <div className="bg-card/95 rounded-lg border p-2.5 text-xs shadow-lg backdrop-blur">
-      <div className="mb-1 font-semibold">
+    <div className="bg-card/95 rounded-lg border p-3 text-sm shadow-lg backdrop-blur">
+      <div className="text-foreground mb-1.5 font-semibold">
         +{pt.stepTd} trading days ({pt.label})
       </div>
-      <div className="space-y-0.5 font-mono tabular-nums">
-        <div className="text-emerald-400">95th pct: {fmt(pt.p95)}</div>
-        <div className="text-sky-400">75th pct: {fmt(pt.p75)}</div>
-        <div className="text-foreground font-bold">50th (Median): {fmt(pt.p50)}</div>
-        <div className="text-amber-400">25th pct: {fmt(pt.p25)}</div>
-        <div className="text-rose-400">5th pct (Tail): {fmt(pt.p5)}</div>
+      <div className="space-y-1 tabular-nums">
+        <div className="text-emerald-700 dark:text-emerald-300">95th percentile: {fmt(pt.p95)}</div>
+        <div className="text-sky-700 dark:text-sky-300">75th percentile: {fmt(pt.p75)}</div>
+        <div className="text-foreground font-semibold">Median (50th): {fmt(pt.p50)}</div>
+        <div className="text-amber-800 dark:text-amber-300">25th percentile: {fmt(pt.p25)}</div>
+        <div className="text-red-700 dark:text-red-300">5th percentile (Tail): {fmt(pt.p5)}</div>
       </div>
     </div>
   );
@@ -73,7 +76,7 @@ export function ScenarioFanChart({
   points,
   symbol,
   currentPrice,
-  accentHex = "#38bdf8",
+  accentHex = "#0284c7",
   testId,
 }: {
   title: string;
@@ -122,38 +125,57 @@ export function ScenarioFanChart({
   const endPt = chartData.at(-1);
 
   return (
-    <div data-testid={testId} className="bg-card rounded-xl border p-4">
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">{title}</h3>
-          <p className="text-muted-foreground text-xs">{subtitle}</p>
-        </div>
+    <div data-testid={testId} className="bg-card min-w-0 rounded-xl border p-5 sm:p-6">
+      <div className="mb-4 space-y-2">
+        <h3 className="text-lg leading-snug font-semibold text-balance">{title}</h3>
+        <p className="text-muted-foreground prose-measure text-sm leading-relaxed text-pretty">
+          {subtitle}
+        </p>
         {endPt ? (
-          <div className="shrink-0 text-right font-mono text-[11px] tabular-nums">
-            <div className="text-muted-foreground">12M 5th–95th Band</div>
-            <div className="font-semibold">
+          <div className="bg-muted/35 text-foreground flex flex-wrap items-baseline justify-between gap-2 rounded-lg border px-3 py-2 text-sm tabular-nums">
+            <span className="text-muted-foreground">12-month 5th to 95th percentile range</span>
+            <span className="font-semibold">
               {symbol === "SPX"
-                ? `${Math.round(endPt.p5).toLocaleString()} – ${Math.round(endPt.p95).toLocaleString()}`
-                : `$${endPt.p5.toFixed(0)} – $${endPt.p95.toFixed(0)}`}
-            </div>
+                ? `${formatNumber(endPt.p5, { decimals: 0 })} to ${formatNumber(endPt.p95, { decimals: 0 })} points`
+                : `${formatCurrency(endPt.p5, { decimals: 0 })} to ${formatCurrency(endPt.p95, { decimals: 0 })}`}
+            </span>
           </div>
         ) : null}
       </div>
 
       {mounted && chartData.length > 0 ? (
-        <div className="h-[290px] w-full">
-          <ResponsiveContainer width="100%" height={290} minWidth={0}>
-            <ComposedChart data={chartData} margin={{ top: 8, right: 12, left: 4, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.16)" />
-              <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#94a3b8" }} interval={4} />
+        <div className="text-muted-foreground h-[300px] w-full">
+          <ResponsiveContainer width="100%" height={300} minWidth={0}>
+            <ComposedChart data={chartData} margin={{ top: 10, right: 16, left: 10, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                interval={4}
+                label={{
+                  value: "Forward trading horizon",
+                  position: "insideBottom",
+                  offset: -12,
+                  fill: "currentColor",
+                  fontSize: 12,
+                }}
+              />
               <YAxis
                 domain={[minBound, maxBound]}
                 allowDataOverflow
-                tick={{ fontSize: 11, fill: "#94a3b8" }}
-                width={58}
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                width={68}
                 tickFormatter={(val: number) =>
-                  symbol === "SPX" ? Math.round(val).toLocaleString() : `$${Math.round(val)}`
+                  symbol === "SPX"
+                    ? formatNumber(val, { decimals: 0 })
+                    : formatCurrency(val, { decimals: 0 })
                 }
+                label={{
+                  value: symbol === "SPX" ? "Index level (points)" : "Price (USD)",
+                  angle: -90,
+                  position: "insideLeft",
+                  style: { textAnchor: "middle", fill: "currentColor", fontSize: 12 },
+                }}
               />
               <Tooltip content={<FanTooltip symbol={symbol} />} />
               <ReferenceLine
@@ -165,7 +187,7 @@ export function ScenarioFanChart({
                 type="monotone"
                 dataKey="outerRange"
                 stroke={accentHex}
-                strokeOpacity={0.25}
+                strokeOpacity={0.3}
                 strokeWidth={1}
                 fill={accentHex}
                 fillOpacity={0.14}
@@ -175,7 +197,7 @@ export function ScenarioFanChart({
                 type="monotone"
                 dataKey="innerRange"
                 stroke={accentHex}
-                strokeOpacity={0.35}
+                strokeOpacity={0.4}
                 strokeWidth={1}
                 fill={accentHex}
                 fillOpacity={0.28}
@@ -193,7 +215,7 @@ export function ScenarioFanChart({
           </ResponsiveContainer>
         </div>
       ) : (
-        <div className="bg-muted/40 h-[290px] w-full animate-pulse rounded-lg" />
+        <div className="bg-muted/40 h-[300px] w-full animate-pulse rounded-lg" />
       )}
 
       {endPt ? (

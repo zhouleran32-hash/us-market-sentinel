@@ -23,6 +23,7 @@ const ALL_ROUTES = [
   { href: "/calendar", navLabel: "Calendar", heading: "Macro & Earnings Calendar" },
   { href: "/alerts", navLabel: "Alerts", heading: "Alerts & Briefings" },
   { href: "/prediction-log", navLabel: "Prediction Log", heading: "Prediction Log & Journal" },
+  { href: "/audit", navLabel: "Data Audit", heading: /Data Audit & Trust Checks/i },
   { href: "/settings", navLabel: "Settings", heading: "Settings" },
   { href: "/health", navLabel: "Health", heading: "System & Provider Health" },
 ];
@@ -64,26 +65,68 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await page.getByRole("button", { name: /Unlock Command Center/i }).click();
   await expect(page).toHaveURL("/");
 
+  // Normalize preferences to HKT + Dark + Simple at start of E2E run
+  await page.request.patch("/api/preferences", {
+    data: { timezone: "Asia/Hong_Kong", theme: "dark", detailMode: "simple" },
+  });
+  await page.reload();
+
   await expect(page.getByText("DEMO DATA")).toBeVisible();
   await expect(page.getByText(/US Market:/)).toBeVisible();
   await expect(page.getByText(/Educational market-risk tool only/i)).toBeVisible();
   await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("HKT");
 
-  // Toggle timezone (HKT -> ET) and theme (Dark -> Light) and confirm persistence on reload
+  // Toggle timezone (HKT -> ET) and theme (opposite & back) and confirm persistence on reload
+  const tzResPromise = page.waitForResponse(
+    (res) => res.url().includes("/api/preferences") && res.status() === 200
+  );
   await page.getByRole("button", { name: /Switch timezone/i }).click();
+  await tzResPromise;
   await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("ET");
 
-  await page.getByRole("button", { name: /Switch to light theme/i }).click();
-  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  const initiallyDark = await page.locator("html").evaluate((el) => el.classList.contains("dark"));
+  const themeRes1 = page.waitForResponse(
+    (res) => res.url().includes("/api/preferences") && res.status() === 200
+  );
+  await page
+    .getByRole("button", {
+      name: initiallyDark ? /Switch to light theme/i : /Switch to dark theme/i,
+    })
+    .click();
+  await themeRes1;
+  if (initiallyDark) {
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+  } else {
+    await expect(page.locator("html")).toHaveClass(/dark/);
+  }
 
   await page.reload();
   await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("ET");
-  await expect(page.locator("html")).not.toHaveClass(/dark/);
+  if (initiallyDark) {
+    await expect(page.locator("html")).not.toHaveClass(/dark/);
+  } else {
+    await expect(page.locator("html")).toHaveClass(/dark/);
+  }
 
-  // Toggle back to HKT + Dark
+  // Restore HKT + Dark theme and wait for preference persistence before route hops
+  const tzRestore = page.waitForResponse(
+    (res) => res.url().includes("/api/preferences") && res.status() === 200
+  );
   await page.getByRole("button", { name: /Switch timezone/i }).click();
-  await page.getByRole("button", { name: /Switch to dark theme/i }).click();
+  await tzRestore;
   await expect(page.getByRole("button", { name: /Switch timezone/i })).toContainText("HKT");
+
+  const isCurrentlyDark = await page
+    .locator("html")
+    .evaluate((el) => el.classList.contains("dark"));
+  if (!isCurrentlyDark) {
+    const themeRestore = page.waitForResponse(
+      (res) => res.url().includes("/api/preferences") && res.status() === 200
+    );
+    await page.getByRole("button", { name: /Switch to dark theme/i }).click();
+    await themeRestore;
+    await expect(page.locator("html")).toHaveClass(/dark/);
+  }
 
   for (const route of ALL_ROUTES) {
     if (isMobile) {
@@ -109,7 +152,7 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
 
   // Verify Phase 2, Phase 3 & Phase 4 Dashboard hero gauge, calibrated probabilities, Scenario Strip, waterfall, & analogs
   await page.goto("/");
-  await expect(page.getByText("Composite Crash Risk")).toBeVisible();
+  await expect(page.getByText("Composite Crash Risk", { exact: true })).toBeVisible();
   await expect(page.getByText("Calibrated Drawdown Probabilities")).toBeVisible();
   await expect(page.getByText("P(≥10% drop in 3 months)")).toBeVisible();
   await expect(page.getByText("P(≥20% drop in 6 months)")).toBeVisible();
@@ -117,18 +160,31 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await expect(page.getByTestId("near-term-scenario-strip")).toBeVisible();
   await expect(page.getByText("Near-Term Scenario Strip (Next 1–3 Months)")).toBeVisible();
   await expect(page.getByText("What Changed Waterfall")).toBeVisible();
-  await expect(page.getByText("9 Risk Pillars (0–10)")).toBeVisible();
+  await expect(page.getByText("9 Risk Pillars (0 to 10)")).toBeVisible();
   await expect(page.getByText("Top 5 Risk Contributors")).toBeVisible();
   await page.getByRole("tab", { name: "Since Last Week" }).click();
   await page.getByRole("tab", { name: "Since Yesterday" }).click();
 
+  // Verify Simple / Detailed global view mode switch
+  await expect(page.getByTestId("detail-mode-switch")).toBeVisible();
+  await page.getByTestId("detail-mode-switch").getByRole("button", { name: "Detailed" }).click();
+  await expect(
+    page.getByTestId("detail-mode-switch").getByRole("button", { name: "Detailed" })
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("detail-mode-switch").getByRole("button", { name: "Simple" }).click();
+  await expect(
+    page.getByTestId("detail-mode-switch").getByRole("button", { name: "Simple" })
+  ).toHaveAttribute("aria-pressed", "true");
+
   // Verify Phase 5 Dashboard Quant-only vs With-news toggle, Top 5 News, and Daily Briefing Card
   await expect(page.getByTestId("top-news-card")).toBeVisible();
   await expect(page.getByTestId("daily-briefing-card")).toBeVisible();
+  await expect(page.getByText("Rules-based score", { exact: true })).toBeVisible();
   await page.getByTestId("hero-news-toggle").click();
-  await expect(page.getByText("News overlay muted (Quant-only)")).toBeVisible();
+  await expect(page.getByTestId("hero-news-toggle")).toHaveAttribute("aria-checked", "false");
   await page.getByTestId("hero-news-toggle").click();
-  await expect(page.getByText("Capped ±0.75 total · ±0.25/story")).toBeVisible();
+  await expect(page.getByTestId("hero-news-toggle")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("(limit ±0.75)")).toBeVisible();
 
   // Verify Phase 5 /news page: overlay card, narrative Z-scores, briefing button, filter, overlay toggle
   await page.goto("/news");
@@ -199,11 +255,18 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
     .getByRole("button", { name: "Close explanation for High-Yield Credit Spread (OAS)" })
     .click();
 
-  // Verify Phase 1 /health renders providers cleanly
+  // Verify Phase 8 /audit & /health sanity rules and providers cleanly
+  await page.goto("/audit");
+  await expect(
+    page.getByRole("heading", { level: 1, name: /Data Audit & Trust Checks/i })
+  ).toBeVisible();
+  await expect(page.getByTestId("cross-checks-card")).toBeVisible();
+
   await page.goto("/health");
   await expect(
     page.getByRole("heading", { level: 1, name: "System & Provider Health" })
   ).toBeVisible();
+  await expect(page.getByTestId("health-sanity-card")).toBeVisible();
   await expect(page.getByText("yahoo", { exact: false })).toBeVisible();
 
   await page.getByRole("button", { name: /Lock/i }).click();

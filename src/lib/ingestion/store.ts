@@ -8,6 +8,8 @@ import {
 } from "@/config/series-catalog";
 import { getDb, getSqlite } from "@/db";
 import { providerHealth, rawResponses, settings, type ProviderHealthRow } from "@/db/schema";
+import { computeMonthsBetween } from "@/lib/audit/cape-backtest";
+import { loadLatestSanityAuditReport, type ModelSanityReport } from "@/lib/risk/sanity";
 import {
   sanitizeUrlSecrets,
   type NormalizedSeriesPayload,
@@ -26,6 +28,19 @@ export interface ManualValuationInputs {
   forwardPeAsOf: string | null;
   nextFedMoveOddsNote: string | null;
   updatedAt: string | null;
+}
+
+export interface IndicatorAuditMeta {
+  officialValue?: number | null;
+  officialDate?: string | null;
+  ageMonths?: number | null;
+  usingProxy?: boolean;
+  proxyLabel?: string | null;
+  needsMonthlyReminder?: boolean;
+  reminderText?: string | null;
+  trailingErpPct?: number | null;
+  forwardErpPct?: number | null;
+  tenYearYieldPct?: number | null;
 }
 
 export interface IndicatorTileView {
@@ -54,6 +69,7 @@ export interface IndicatorTileView {
     whyItMatters: string;
     historicalContext: string;
   };
+  auditMeta?: IndicatorAuditMeta;
   risk?: {
     percentilePct: number | null;
     contributionPts: number;
@@ -418,14 +434,86 @@ function findReferenceValue(
 
 export function buildIndicatorTilesFromSeriesMap(
   pointsMap: Map<string, Array<{ observedAt: string; value: number }>>,
-  options: { hasFredKey: boolean; nowMs?: number }
+  options: {
+    hasFredKey: boolean;
+    nowMs?: number;
+    manualValuation?: ManualValuationInputs;
+  }
 ): IndicatorTileView[] {
   const nowMs = options.nowMs ?? Date.now();
+  const refDateIso = new Date(nowMs).toISOString().slice(0, 10);
+
+  // Precompute cross-series audit context for CAPE Nowcast, Proxy P/E, and Dual ERP (SPEC 2.17)
+  const latestOfficialCape = (pointsMap.get("shiller:CAPE") ?? []).at(-1) ?? null;
+  const latestTenYear =
+    (pointsMap.get("fred:DGS10")?.length
+      ? pointsMap.get("fred:DGS10")
+      : pointsMap.get("yahoo:^TNX")
+    )?.at(-1) ?? null;
+  const latestSpyPe = (pointsMap.get("yahoo:SPY_TRAILING_PE") ?? []).at(-1) ?? null;
+
+  const manualFwdPe =
+    options.manualValuation?.forwardPe && options.manualValuation.forwardPe > 0
+      ? options.manualValuation.forwardPe
+      : null;
+  const manualFwdAsOf = options.manualValuation?.forwardPeAsOf ?? null;
+  const manualAgeMonths = manualFwdAsOf
+    ? computeMonthsBetween(manualFwdAsOf.slice(0, 7), refDateIso.slice(0, 7))
+    : 99;
+  const needsMonthlyReminder = manualFwdPe === null || manualAgeMonths >= 1;
+  const reminderText =
+    manualFwdPe === null
+      ? "Monthly reminder: enter S&P 500 forward P/E so Equity Risk Premium is not understated by trailing earnings."
+      : manualAgeMonths >= 1
+        ? `Monthly reminder: stored forward P/E (${manualFwdAsOf}) is ${manualAgeMonths} month(s) old.`
+        : null;
+
+  const trailingErpPct =
+    latestTenYear && latestSpyPe && latestSpyPe.value > 0
+      ? Math.round((100 / latestSpyPe.value - latestTenYear.value) * 100) / 100
+      : null;
+  const forwardErpPct =
+    latestTenYear && manualFwdPe
+      ? Math.round((100 / manualFwdPe - latestTenYear.value) * 100) / 100
+      : null;
+
+  const buildTileAuditMeta = (seriesId: string): IndicatorAuditMeta | undefined => {
+    if (seriesId === "derived:CAPE_NOWCAST") {
+      const latestSpxDate = (pointsMap.get("yahoo:^GSPC") ?? []).at(-1)?.observedAt ?? refDateIso;
+      const officialDate = latestOfficialCape?.observedAt.slice(0, 10) ?? null;
+      return {
+        officialValue: latestOfficialCape ? Math.round(latestOfficialCape.value * 10) / 10 : null,
+        officialDate,
+        ageMonths: officialDate ? computeMonthsBetween(officialDate, latestSpxDate) : null,
+      };
+    }
+    if (seriesId === "yahoo:SPY_TRAILING_PE") {
+      return {
+        usingProxy: manualFwdPe === null,
+        proxyLabel: manualFwdPe === null ? "Proxy: trailing P/E" : "Manual forward P/E",
+        needsMonthlyReminder,
+        reminderText,
+      };
+    }
+    if (seriesId === "derived:EQUITY_RISK_PREMIUM") {
+      return {
+        usingProxy: manualFwdPe === null,
+        proxyLabel: manualFwdPe === null ? "Proxy: trailing P/E" : "Forward P/E basis",
+        needsMonthlyReminder,
+        reminderText,
+        trailingErpPct,
+        forwardErpPct,
+        tenYearYieldPct: latestTenYear ? Math.round(latestTenYear.value * 100) / 100 : null,
+      };
+    }
+    return undefined;
+  };
 
   return INDICATOR_TILES.map((tile) => {
     const meta = SERIES_MAP.get(tile.seriesId)!;
     const pts = pointsMap.get(tile.seriesId) ?? [];
     const latest = pts.at(-1);
+    const auditMeta = buildTileAuditMeta(tile.seriesId);
 
     if (!latest) {
       const isFredMissing = meta.provider === "fred" && !options.hasFredKey;
@@ -465,6 +553,7 @@ export function buildIndicatorTilesFromSeriesMap(
         isDashboardPulse: Boolean(tile.isDashboardPulse),
         sparkline: [],
         explain: tile.explain,
+        auditMeta,
       };
     }
 
@@ -498,7 +587,7 @@ export function buildIndicatorTilesFromSeriesMap(
       isStale,
       status: isStale ? "stale" : "fresh",
       statusReason: isStale
-        ? `Last data point is ${Math.round(ageHours)}h old (threshold ${meta.staleAfterHours}h).`
+        ? `Last data point is ${Math.round(ageHours)} hours old (threshold ${meta.staleAfterHours} hours).`
         : meta.isDelayed
           ? "Live feed (15m delayed)"
           : "Fresh",
@@ -508,6 +597,7 @@ export function buildIndicatorTilesFromSeriesMap(
         value: p.value,
       })),
       explain: tile.explain,
+      auditMeta,
     };
   });
 }
@@ -542,6 +632,14 @@ export function loadSeriesRange(
   }));
 }
 
+export interface ProviderFreshnessWarning {
+  provider: string;
+  latestObservedDate: string | null;
+  ageDays: number | null;
+  stale: boolean;
+  note: string;
+}
+
 export function loadHealthDashboardData(
   db: BetterSQLite3Database<typeof schema> = getDb(),
   sqlite: Database.Database = getSqlite()
@@ -551,6 +649,8 @@ export function loadHealthDashboardData(
   seriesPointCount: number;
   populatedSeriesCount: number;
   totalCatalogSeries: number;
+  freshnessByProvider: ProviderFreshnessWarning[];
+  sanityReport: ModelSanityReport | null;
 } {
   const providers = db.select().from(providerHealth).all();
   const recentLogs = db.select().from(rawResponses).orderBy(desc(rawResponses.id)).limit(25).all();
@@ -561,11 +661,58 @@ export function loadHealthDashboardData(
     )
     .get() as { totalPoints: number; populatedSeries: number } | undefined;
 
+  const latestByProviderRows = sqlite
+    .prepare(
+      `SELECT s.provider AS provider, MAX(sp.observed_at) AS latestObserved
+       FROM series s
+       LEFT JOIN series_points sp ON s.id = sp.series_id
+       GROUP BY s.provider`
+    )
+    .all() as Array<{ provider: string; latestObserved: string | null }>;
+
+  const nowMs = Date.now();
+  const maxAgeDaysByProvider: Record<string, number> = {
+    yahoo: 7,
+    fred: 10,
+    cboe: 7,
+    ssga: 10,
+    shiller: 75,
+    derived: 7,
+  };
+
+  const freshnessByProvider: ProviderFreshnessWarning[] = latestByProviderRows.map((row) => {
+    const thresholdDays = maxAgeDaysByProvider[row.provider] ?? 14;
+    if (!row.latestObserved) {
+      return {
+        provider: row.provider,
+        latestObservedDate: null,
+        ageDays: null,
+        stale: true,
+        note: "No series observations stored in SQLite yet.",
+      };
+    }
+    const ageDays = Math.max(0, Math.round((nowMs - Date.parse(row.latestObserved)) / 86_400_000));
+    const stale = ageDays > thresholdDays;
+    return {
+      provider: row.provider,
+      latestObservedDate: row.latestObserved.slice(0, 10),
+      ageDays,
+      stale,
+      note: stale
+        ? `Newest data point (${row.latestObserved.slice(0, 10)}) is ${ageDays} days old (limit ${thresholdDays} days).`
+        : `Data current as of ${row.latestObserved.slice(0, 10)} (${ageDays}d old).`,
+    };
+  });
+
+  const sanityReport = loadLatestSanityAuditReport(db);
+
   return {
     providers,
     recentLogs,
     seriesPointCount: counts?.totalPoints ?? 0,
     populatedSeriesCount: counts?.populatedSeries ?? 0,
     totalCatalogSeries: SERIES_CATALOG.length,
+    freshnessByProvider,
+    sanityReport,
   };
 }

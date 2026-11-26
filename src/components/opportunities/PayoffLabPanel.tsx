@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatCurrency, formatNumber, formatPercent } from "@/lib/format";
 import {
   analyzeOptionPayoff,
   type ManualOptionLeg,
@@ -135,8 +136,7 @@ interface PayoffLabPanelProps {
 
 function fmtUsdSigned(val: number | null): string {
   if (val === null) return "Unlimited";
-  const prefix = val >= 0 ? "+" : "-";
-  return `${prefix}$${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  return formatCurrency(val, { decimals: 0, signed: true });
 }
 
 export function PayoffLabPanel({
@@ -228,27 +228,23 @@ export function PayoffLabPanel({
 
   return (
     <div className="space-y-4">
-      <Card>
+      <Card className="min-w-0">
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-lg">
-                <Calculator className="h-5 w-5 text-sky-500" aria-hidden="true" />
-                <span>Offline Options Payoff & Black-Scholes Lab</span>
-              </CardTitle>
-              <CardDescription>
-                Runs 100% locally in-browser with zero network calls or API keys. Test defined-risk
-                spreads, protective puts, collars, Greeks, and Scenario P&L manually.
-              </CardDescription>
-            </div>
-            <Badge variant="outline" className="font-mono text-xs">
-              Offline Black-Scholes Ready
-            </Badge>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Calculator className="h-5 w-5 text-sky-700 dark:text-sky-300" aria-hidden="true" />
+            <span>Offline Options Payoff &amp; Black-Scholes Lab</span>
+          </CardTitle>
+          <CardDescription className="prose-measure mt-1 text-sm leading-relaxed">
+            Runs locally in your browser with zero network calls. Test defined-risk spreads,
+            protective puts, collars, Greeks, and scenario outcomes.
+          </CardDescription>
+          <div className="mt-2">
+            <Badge variant="outline">Offline Black-Scholes ready</Badge>
           </div>
         </CardHeader>
-        <CardContent className="space-y-4">
+        <CardContent className="space-y-5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-muted-foreground text-xs font-medium">Load preset:</span>
+            <span className="text-muted-foreground text-sm font-medium">Load preset:</span>
             {DEFAULT_PRESETS.map((p) => (
               <Button
                 key={p.label}
@@ -256,16 +252,15 @@ export function PayoffLabPanel({
                 size="sm"
                 variant="outline"
                 onClick={() => applyPreset(p)}
-                className="text-xs"
               >
                 {p.label}
               </Button>
             ))}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-4">
-            <label className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-medium">Symbol</span>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1.5 text-sm">
+              <span className="text-muted-foreground font-medium">Ticker symbol</span>
               <Input
                 value={symbol}
                 aria-label="Payoff Lab Symbol"
@@ -273,30 +268,30 @@ export function PayoffLabPanel({
                 className="font-mono uppercase"
               />
             </label>
-            <label className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-medium">Spot Price ($)</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="text-muted-foreground font-medium">Spot price (USD)</span>
               <Input
                 type="number"
                 step={0.5}
                 value={spotPrice}
                 aria-label="Payoff Lab Spot Price"
                 onChange={(e) => setSpotPrice(Number(e.target.value))}
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-medium">Risk-Free Rate (%)</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="text-muted-foreground font-medium">Risk-free rate (%)</span>
               <Input
                 type="number"
                 step={0.1}
                 value={rfrPct}
                 aria-label="Payoff Lab Risk Free Rate"
                 onChange={(e) => setRfrPct(Number(e.target.value))}
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-medium">Hedge Underlying Shares</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="text-muted-foreground font-medium">Hedged underlying shares</span>
               <Input
                 type="number"
                 step={100}
@@ -304,15 +299,15 @@ export function PayoffLabPanel({
                 value={underlyingShares}
                 aria-label="Payoff Lab Underlying Shares"
                 onChange={(e) => setUnderlyingShares(Number(e.target.value))}
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold tracking-wide uppercase">
-                Option Legs ({legs.length}/4)
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="eyebrow text-muted-foreground font-semibold">
+                Option legs ({legs.length} of 4)
               </span>
               <Button
                 type="button"
@@ -322,18 +317,18 @@ export function PayoffLabPanel({
                 onClick={addLeg}
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Add Leg</span>
+                <span>Add leg</span>
               </Button>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               {legs.map((leg, idx) => (
                 <div
                   key={leg.id}
                   data-testid={`payoff-leg-${idx}`}
-                  className="bg-muted/25 grid gap-2 rounded-lg border p-2.5 sm:grid-cols-8 sm:items-end"
+                  className="bg-muted/25 grid gap-3 rounded-lg border p-3 sm:grid-cols-4 lg:grid-cols-8 lg:items-end"
                 >
-                  <label className="space-y-1 text-[11px]">
+                  <label className="space-y-1 text-xs">
                     <span className="text-muted-foreground">Side</span>
                     <select
                       value={leg.side}
@@ -343,14 +338,14 @@ export function PayoffLabPanel({
                           side: e.target.value === "short" ? "short" : "long",
                         })
                       }
-                      className="border-input bg-background h-8 w-full rounded-md border px-2 text-xs"
+                      className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
                     >
                       <option value="long">Long (+)</option>
-                      <option value="short">Short (-)</option>
+                      <option value="short">Short (−)</option>
                     </select>
                   </label>
-                  <label className="space-y-1 text-[11px]">
-                    <span className="text-muted-foreground">Type</span>
+                  <label className="space-y-1 text-xs">
+                    <span className="text-muted-foreground">Contract type</span>
                     <select
                       value={leg.optionType}
                       aria-label={`Leg ${idx + 1} type`}
@@ -359,13 +354,13 @@ export function PayoffLabPanel({
                           optionType: e.target.value === "put" ? "put" : "call",
                         })
                       }
-                      className="border-input bg-background h-8 w-full rounded-md border px-2 text-xs"
+                      className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
                     >
                       <option value="call">Call</option>
                       <option value="put">Put</option>
                     </select>
                   </label>
-                  <label className="space-y-1 text-[11px]">
+                  <label className="space-y-1 text-xs">
                     <span className="text-muted-foreground">Strike ($)</span>
                     <Input
                       type="number"
@@ -373,10 +368,10 @@ export function PayoffLabPanel({
                       value={leg.strike}
                       aria-label={`Leg ${idx + 1} strike`}
                       onChange={(e) => updateLeg(idx, { strike: Number(e.target.value) })}
-                      className="h-8 font-mono text-xs"
+                      className="h-9 text-sm tabular-nums"
                     />
                   </label>
-                  <label className="space-y-1 text-[11px]">
+                  <label className="space-y-1 text-xs">
                     <span className="text-muted-foreground">Premium ($)</span>
                     <Input
                       type="number"
@@ -384,11 +379,11 @@ export function PayoffLabPanel({
                       value={leg.premium}
                       aria-label={`Leg ${idx + 1} premium`}
                       onChange={(e) => updateLeg(idx, { premium: Number(e.target.value) })}
-                      className="h-8 font-mono text-xs"
+                      className="h-9 text-sm tabular-nums"
                     />
                   </label>
-                  <label className="space-y-1 text-[11px]">
-                    <span className="text-muted-foreground">Qty</span>
+                  <label className="space-y-1 text-xs">
+                    <span className="text-muted-foreground">Contracts</span>
                     <Input
                       type="number"
                       min={1}
@@ -396,11 +391,11 @@ export function PayoffLabPanel({
                       value={leg.contracts}
                       aria-label={`Leg ${idx + 1} qty`}
                       onChange={(e) => updateLeg(idx, { contracts: Number(e.target.value) })}
-                      className="h-8 font-mono text-xs"
+                      className="h-9 text-sm tabular-nums"
                     />
                   </label>
-                  <label className="space-y-1 text-[11px]">
-                    <span className="text-muted-foreground">DTE</span>
+                  <label className="space-y-1 text-xs">
+                    <span className="text-muted-foreground">Days to expiry</span>
                     <Input
                       type="number"
                       min={1}
@@ -408,18 +403,18 @@ export function PayoffLabPanel({
                       value={leg.dte}
                       aria-label={`Leg ${idx + 1} DTE`}
                       onChange={(e) => updateLeg(idx, { dte: Number(e.target.value) })}
-                      className="h-8 font-mono text-xs"
+                      className="h-9 text-sm tabular-nums"
                     />
                   </label>
-                  <label className="space-y-1 text-[11px]">
-                    <span className="text-muted-foreground">IV (%)</span>
+                  <label className="space-y-1 text-xs">
+                    <span className="text-muted-foreground">Implied vol (%)</span>
                     <Input
                       type="number"
                       step={0.5}
                       value={leg.ivPct}
                       aria-label={`Leg ${idx + 1} IV`}
                       onChange={(e) => updateLeg(idx, { ivPct: Number(e.target.value) })}
-                      className="h-8 font-mono text-xs"
+                      className="h-9 text-sm tabular-nums"
                     />
                   </label>
                   <div className="flex justify-end">
@@ -431,7 +426,7 @@ export function PayoffLabPanel({
                       onClick={() => removeLeg(idx)}
                       aria-label={`Remove leg ${idx + 1}`}
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
@@ -440,94 +435,100 @@ export function PayoffLabPanel({
           </div>
 
           {result.ok ? (
-            <div className="space-y-4">
+            <div className="space-y-5">
               {!result.data.guardrails.isDefinedRisk ||
               result.data.guardrails.policyWarnings.length > 0 ? (
                 <div
                   data-testid="payoff-guardrail-banner"
-                  className={`rounded-lg border p-3 text-xs ${
+                  className={`rounded-lg border p-4 text-sm ${
                     result.data.guardrails.isDefinedRisk
-                      ? "border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200"
-                      : "border-rose-500/50 bg-rose-500/10 text-rose-800 dark:text-rose-200"
+                      ? "border-amber-600/40 bg-amber-500/10 text-amber-950 dark:text-amber-200"
+                      : "border-red-600/50 bg-red-500/10 text-red-900 dark:text-red-200"
                   }`}
                 >
                   <div className="flex items-center gap-2 font-semibold">
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
+                    <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                     <span>
                       {result.data.guardrails.isDefinedRisk
-                        ? `Permission Tier Notice: Level ${result.data.guardrails.requiredPermissionLevel}`
-                        : "Defined-Risk Policy Block: Uncovered or 0DTE Exposure"}
+                        ? `Permission tier notice: Level ${result.data.guardrails.requiredPermissionLevel}`
+                        : "Defined-risk policy block: uncovered or same-day expiration exposure"}
                     </span>
                   </div>
-                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                  <ul className="mt-1.5 list-disc space-y-1 pl-5">
                     {result.data.guardrails.policyWarnings.map((w) => (
                       <li key={w}>{w}</li>
                     ))}
                   </ul>
                 </div>
               ) : (
-                <div className="flex items-center gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
-                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                <div className="flex items-center gap-2 rounded-lg border border-emerald-600/35 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-950 dark:text-emerald-200">
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>
-                    Defined-Risk Verified (Permission Tier Level{" "}
-                    {result.data.guardrails.requiredPermissionLevel}) — max loss bounded upfront.
+                    Defined-risk verified (Permission tier Level{" "}
+                    {result.data.guardrails.requiredPermissionLevel}) — maximum loss is capped
+                    upfront.
                   </span>
                 </div>
               )}
 
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="bg-muted/30 rounded-lg border p-3">
-                  <div className="text-muted-foreground text-[11px]">
-                    {result.data.netCostUsd >= 0 ? "Net Entry Debit" : "Net Entry Credit"}
+                <div className="bg-muted/30 rounded-lg border p-3.5 tabular-nums">
+                  <div className="text-muted-foreground text-xs">
+                    {result.data.netCostUsd >= 0 ? "Net entry debit" : "Net entry credit"}
                   </div>
-                  <div className="font-mono text-base font-bold">
-                    ${Math.abs(result.data.netCostUsd).toLocaleString("en-US")}
+                  <div className="mt-1 text-lg font-bold">
+                    {formatCurrency(Math.abs(result.data.netCostUsd), { decimals: 0 })}
                   </div>
                 </div>
-                <div className="bg-muted/30 rounded-lg border p-3">
-                  <div className="text-muted-foreground text-[11px]">Max Risk / Loss</div>
+                <div className="bg-muted/30 rounded-lg border p-3.5 tabular-nums">
+                  <div className="text-muted-foreground text-xs">Maximum loss</div>
                   <div
                     data-testid="payoff-max-loss"
-                    className="font-mono text-base font-bold text-rose-600 dark:text-rose-400"
+                    className="mt-1 text-lg font-bold text-red-700 dark:text-red-300"
                   >
                     {fmtUsdSigned(result.data.maxLossUsd)}
                   </div>
                 </div>
-                <div className="bg-muted/30 rounded-lg border p-3">
-                  <div className="text-muted-foreground text-[11px]">Max Profit</div>
+                <div className="bg-muted/30 rounded-lg border p-3.5 tabular-nums">
+                  <div className="text-muted-foreground text-xs">Maximum gain</div>
                   <div
                     data-testid="payoff-max-gain"
-                    className="font-mono text-base font-bold text-emerald-600 dark:text-emerald-400"
+                    className="mt-1 text-lg font-bold text-emerald-700 dark:text-emerald-300"
                   >
                     {fmtUsdSigned(result.data.maxGainUsd)}
                   </div>
                 </div>
-                <div className="bg-muted/30 rounded-lg border p-3">
-                  <div className="text-muted-foreground text-[11px]">Breakeven Price(s)</div>
-                  <div data-testid="payoff-breakevens" className="font-mono text-base font-bold">
+                <div className="bg-muted/30 rounded-lg border p-3.5 tabular-nums">
+                  <div className="text-muted-foreground text-xs">Breakeven price(s)</div>
+                  <div data-testid="payoff-breakevens" className="mt-1 text-lg font-bold">
                     {result.data.breakevens.length > 0
-                      ? result.data.breakevens.map((b) => `$${b.toFixed(2)}`).join(" / ")
+                      ? result.data.breakevens
+                          .map((b) => formatCurrency(b, { decimals: 2 }))
+                          .join(" / ")
                       : "None"}
                   </div>
                 </div>
-                <div className="bg-muted/30 rounded-lg border p-3">
-                  <div className="text-muted-foreground text-[11px]">Lognormal PoP (Model)</div>
-                  <div className="font-mono text-base font-bold">
-                    {result.data.probabilityOfProfitPct.toFixed(1)}%
+                <div className="bg-muted/30 rounded-lg border p-3.5 tabular-nums">
+                  <div className="text-muted-foreground text-xs">Model probability of profit</div>
+                  <div className="mt-1 text-lg font-bold">
+                    {formatPercent(result.data.probabilityOfProfitPct, { decimals: 1 })}
                   </div>
                 </div>
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-3">
-                <div className="min-w-0 rounded-lg border p-3 lg:col-span-2">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="grid gap-6 lg:grid-cols-3">
+                <div className="min-w-0 rounded-lg border p-4 lg:col-span-2">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
                     <span className="font-semibold">
-                      Expiry P&L (solid) vs Today T+0 Black-Scholes Value (dashed)
+                      Expiration profit/loss (solid) versus today&apos;s estimate (dashed)
                     </span>
-                    <span className="text-muted-foreground font-mono">
-                      Delta {result.data.netGreeks.deltaShares.toFixed(1)} sh · Theta $
-                      {result.data.netGreeks.thetaUsdPerDay.toFixed(2)}/d · Vega $
-                      {result.data.netGreeks.vegaUsdPer1PctIv.toFixed(2)}/1%IV
+                    <span className="text-muted-foreground text-xs tabular-nums">
+                      Delta {formatNumber(result.data.netGreeks.deltaShares, { decimals: 1 })}{" "}
+                      shares · Theta{" "}
+                      {formatCurrency(result.data.netGreeks.thetaUsdPerDay, { decimals: 2 })}
+                      /day · Vega{" "}
+                      {formatCurrency(result.data.netGreeks.vegaUsdPer1PctIv, { decimals: 2 })}/1%
+                      volatility
                     </span>
                   </div>
                   <PayoffDiagramChart
@@ -538,29 +539,29 @@ export function PayoffLabPanel({
                   />
                 </div>
 
-                <div className="min-w-0 rounded-lg border p-3">
-                  <div className="text-xs font-semibold">Payoff Across Near-Term Scenarios</div>
-                  <p className="text-muted-foreground mt-0.5 text-[11px]">
-                    Depends on Phase 4 scenario probabilities & range estimates.
+                <div className="min-w-0 rounded-lg border p-4">
+                  <div className="text-base font-semibold">Payoff Across Near-Term Scenarios</div>
+                  <p className="text-muted-foreground mt-1 text-xs leading-relaxed">
+                    Based on current near-term model probabilities and estimated scenario prices.
                   </p>
-                  <div className="mt-2 space-y-1.5">
+                  <div className="mt-3 space-y-2">
                     {result.data.scenarioPayoffs.map((s) => (
                       <div
                         key={s.scenarioId}
-                        className="bg-muted/20 flex items-center justify-between rounded border px-2.5 py-1.5 text-xs"
+                        className="bg-muted/20 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-3 py-2 text-sm"
                       >
-                        <div className="min-w-0 pr-2">
+                        <div className="min-w-0">
                           <div className="truncate font-medium">{s.title}</div>
-                          <div className="text-muted-foreground text-[10px]">
-                            Prob {(s.probability * 100).toFixed(0)}% · Est. spot $
-                            {s.projectedSpotMid.toFixed(1)}
+                          <div className="text-muted-foreground text-xs tabular-nums">
+                            Odds {formatPercent(s.probability * 100, { decimals: 0 })} · Est.{" "}
+                            {formatCurrency(s.projectedSpotMid, { decimals: 1 })}
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 font-mono font-semibold ${
+                          className={`shrink-0 font-semibold tabular-nums ${
                             s.pnlMidUsd >= 0
-                              ? "text-emerald-600 dark:text-emerald-400"
-                              : "text-rose-600 dark:text-rose-400"
+                              ? "text-emerald-700 dark:text-emerald-300"
+                              : "text-red-700 dark:text-red-300"
                           }`}
                         >
                           {fmtUsdSigned(s.pnlMidUsd)}
@@ -569,18 +570,16 @@ export function PayoffLabPanel({
                     ))}
                   </div>
                   {result.data.expectedScenarioPayoffUsd !== null ? (
-                    <div className="mt-2 flex items-center justify-between border-t pt-2 text-xs font-semibold">
-                      <span>Scenario-Weighted Exp. Payoff</span>
-                      <span className="font-mono">
-                        {fmtUsdSigned(result.data.expectedScenarioPayoffUsd)}
-                      </span>
+                    <div className="mt-3 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 border-t pt-3 text-sm font-semibold tabular-nums">
+                      <span>Scenario-weighted expected payoff</span>
+                      <span>{fmtUsdSigned(result.data.expectedScenarioPayoffUsd)}</span>
                     </div>
                   ) : null}
                 </div>
               </div>
             </div>
           ) : (
-            <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+            <div className="rounded-lg border border-red-600/40 bg-red-500/10 p-3.5 text-sm text-red-700 dark:text-red-300">
               {result.error}
             </div>
           )}

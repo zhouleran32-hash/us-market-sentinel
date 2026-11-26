@@ -5,6 +5,7 @@ import { Check, Edit3, Info, Landmark, Save, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatPercent, formatRatio } from "@/lib/format";
 import type { FarFutureReport } from "@/lib/scenarios/types";
 
 export function FarFuturePanel({
@@ -35,89 +36,90 @@ export function FarFuturePanel({
   }
 
   return (
-    <section id="far-future" className="scroll-mt-24 space-y-4" data-testid="far-future-panel">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-semibold">
-            <Landmark className="text-primary h-4 w-4" aria-hidden="true" />
-            <span>Far Future Base Rates (2–5 Years &amp; 10 Years)</span>
-          </h2>
-          <p className="text-muted-foreground text-xs">{farFuture.dataBasisLabel}</p>
+    <section id="far-future" className="scroll-mt-24 space-y-5" data-testid="far-future-panel">
+      <div className="space-y-2">
+        <h2 className="flex items-center gap-2 text-[22px] leading-[1.25] font-semibold">
+          <Landmark className="text-primary h-5 w-5 shrink-0" aria-hidden="true" />
+          <span>Far Future Base Rates (2 to 5 Years &amp; 10 Years)</span>
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="tabular-nums">
+            Today CAPE {formatRatio(farFuture.currentCape)} (Decile{" "}
+            {farFuture.currentCapeDecile ?? "—"})
+          </Badge>
         </div>
-
-        <Badge variant="outline" className="font-mono text-xs tabular-nums">
-          Today CAPE {farFuture.currentCape?.toFixed(1) ?? "N/A"}x (Decile{" "}
-          {farFuture.currentCapeDecile ?? "—"})
-        </Badge>
+        <p className="text-muted-foreground max-w-[70ch] text-[15px] leading-[1.5]">
+          {farFuture.dataBasisLabel}
+        </p>
       </div>
 
       {/* Disclosure Banner */}
-      <div className="flex items-start gap-2 rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs">
-        <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden="true" />
-        <span>{farFuture.disclosure}</span>
+      <div className="flex items-start gap-2.5 rounded-xl border border-amber-600/35 bg-amber-500/10 px-4 py-3 text-[14px] leading-[1.5] text-amber-900 dark:text-amber-200">
+        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <span className="max-w-[70ch]">{farFuture.disclosure}</span>
       </div>
 
       {/* CAPE Decile Empirical Table + Real Yield x Inflation Matrix */}
-      <div className="grid gap-4 lg:grid-cols-12">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
         <Card className="lg:col-span-7">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">
-              Shiller 1871+ CAPE Deciles vs Forward Real Returns
-            </CardTitle>
-            <CardDescription className="text-xs">
-              Real annualized total returns (dividends reinvested where available). Current decile
-              is highlighted.
+          <CardHeader>
+            <CardTitle>Shiller 1871+ CAPE Deciles vs Forward Real Returns</CardTitle>
+            <CardDescription>
+              Real annualized total returns (inflation-adjusted). Today’s valuation decile is
+              highlighted.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="text-muted-foreground border-b">
+              <table className="w-full text-left text-[14px]">
+                <thead className="text-muted-foreground border-b text-[13px]">
                   <tr>
-                    <th className="py-2 pr-3 font-medium">Decile (CAPE)</th>
-                    <th className="py-2 pr-3 text-right font-medium">5Y Median</th>
-                    <th className="py-2 pr-3 text-right font-medium">5Y Neg %</th>
-                    <th className="py-2 pr-3 text-right font-medium">10Y Median</th>
-                    <th className="py-2 pr-3 text-right font-medium">10Y 10th–90th</th>
-                    <th className="py-2 text-right font-medium">10Y Neg %</th>
+                    <th className="py-2.5 pr-3 font-semibold">Decile (CAPE)</th>
+                    <th className="py-2.5 pr-3 text-right font-semibold">5Y Median</th>
+                    <th className="py-2.5 pr-3 text-right font-semibold">5Y Negative Share</th>
+                    <th className="py-2.5 pr-3 text-right font-semibold">10Y Median</th>
+                    <th className="py-2.5 pr-3 text-right font-semibold">10Y Range (10th–90th)</th>
+                    <th className="py-2.5 text-right font-semibold">10Y Negative Share</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y font-mono tabular-nums">
+                <tbody className="divide-y tabular-nums">
                   {farFuture.capeDeciles.map((row) => (
                     <tr
                       key={row.decile}
                       className={
                         row.isCurrentDecile
-                          ? "bg-primary/15 text-foreground font-semibold"
+                          ? "text-foreground bg-sky-500/12 font-semibold"
                           : "hover:bg-muted/30"
                       }
                     >
-                      <td className="py-1.5 pr-3 font-sans">
+                      <td className="py-2 pr-3">
                         <span>{row.label}</span>
                         {row.isCurrentDecile ? (
-                          <Badge variant="info" className="ml-2 px-1.5 py-0 text-[10px]">
+                          <Badge variant="info" className="ml-2">
                             Today
                           </Badge>
                         ) : null}
                       </td>
-                      <td className="py-1.5 pr-3 text-right">
-                        {row.real5yMedianPct !== null ? `${row.real5yMedianPct.toFixed(1)}%` : "—"}
+                      <td className="py-2 pr-3 text-right">
+                        {formatPercent(row.real5yMedianPct, { decimals: 1 })}
                       </td>
-                      <td className="py-1.5 pr-3 text-right">
-                        {row.real5yPctNegative !== null ? `${row.real5yPctNegative}%` : "—"}
+                      <td className="py-2 pr-3 text-right">
+                        {row.real5yPctNegative !== null
+                          ? formatPercent(row.real5yPctNegative, { decimals: 0 })
+                          : "N/A"}
                       </td>
-                      <td className="py-1.5 pr-3 text-right font-semibold">
-                        {row.real10yMedianPct !== null
-                          ? `${row.real10yMedianPct.toFixed(1)}%`
-                          : "—"}
+                      <td className="py-2 pr-3 text-right font-semibold">
+                        {formatPercent(row.real10yMedianPct, { decimals: 1 })}
                       </td>
-                      <td className="py-1.5 pr-3 text-right">
+                      <td className="py-2 pr-3 text-right">
                         {row.real10yP10Pct !== null && row.real10yP90Pct !== null
-                          ? `${row.real10yP10Pct.toFixed(1)}% to ${row.real10yP90Pct.toFixed(1)}%`
-                          : "—"}
+                          ? `${formatPercent(row.real10yP10Pct, { decimals: 1 })} to ${formatPercent(row.real10yP90Pct, { decimals: 1 })}`
+                          : "N/A"}
                       </td>
-                      <td className="py-1.5 text-right">
-                        {row.real10yPctNegative !== null ? `${row.real10yPctNegative}%` : "—"}
+                      <td className="py-2 text-right">
+                        {row.real10yPctNegative !== null
+                          ? formatPercent(row.real10yPctNegative, { decimals: 0 })
+                          : "N/A"}
                       </td>
                     </tr>
                   ))}
@@ -128,46 +130,39 @@ export function FarFuturePanel({
         </Card>
 
         <Card className="lg:col-span-5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm">Real 10Y Yield × Inflation Matrix (1871+)</CardTitle>
-            <CardDescription className="text-xs">
+          <CardHeader>
+            <CardTitle>Real 10-Year Yield &amp; Inflation Regimes</CardTitle>
+            <CardDescription className="tabular-nums">
               Current macro regime:{" "}
               <span className="text-foreground font-medium">{farFuture.currentRegimeLabel}</span>{" "}
-              (Real 10Y {farFuture.currentRealYieldPct?.toFixed(2) ?? "—"}%, CPI{" "}
-              {farFuture.currentInflationYoyPct?.toFixed(2) ?? "—"}%).
+              (Real yield {formatPercent(farFuture.currentRealYieldPct, { decimals: 2 })}, inflation{" "}
+              {formatPercent(farFuture.currentInflationYoyPct, { decimals: 2 })}).
             </CardDescription>
           </CardHeader>
-          <CardContent className="grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
+          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
             {farFuture.regimeMatrix.map((cell) => (
               <div
                 key={`${cell.realYieldBucket}-${cell.inflationBucket}`}
-                className={`flex items-center justify-between rounded-md border px-2.5 py-2 text-xs ${
-                  cell.isCurrentRegime ? "border-primary/60 bg-primary/15" : "bg-muted/20"
+                className={`flex items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[14px] ${
+                  cell.isCurrentRegime ? "border-sky-600/50 bg-sky-500/12" : "bg-muted/25"
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 font-medium">
-                    <span className="truncate">
-                      {cell.realYieldBucket} RY · {cell.inflationBucket} CPI
+                  <div className="flex flex-wrap items-center gap-2 font-medium">
+                    <span>
+                      {cell.realYieldBucket} real yield · {cell.inflationBucket} inflation
                     </span>
-                    {cell.isCurrentRegime ? (
-                      <Badge variant="info" className="px-1 py-0 text-[9px]">
-                        Now
-                      </Badge>
-                    ) : null}
+                    {cell.isCurrentRegime ? <Badge variant="info">Now</Badge> : null}
                   </div>
-                  <div className="text-muted-foreground text-[10px]">
-                    n = {cell.sampleMonths} mos
+                  <div className="text-muted-foreground mt-0.5 text-[13px] tabular-nums">
+                    {cell.sampleMonths.toLocaleString("en-US")} historical months
                   </div>
                 </div>
-                <div className="text-right font-mono tabular-nums">
+                <div className="shrink-0 text-right tabular-nums">
                   <div className="font-semibold">
-                    10Y{" "}
-                    {cell.real10yMedianPct !== null ? `${cell.real10yMedianPct.toFixed(1)}%` : "—"}
+                    {formatPercent(cell.real5yMedianPct, { decimals: 1 })}
                   </div>
-                  <div className="text-muted-foreground text-[10px]">
-                    5Y {cell.real5yMedianPct !== null ? `${cell.real5yMedianPct.toFixed(1)}%` : "—"}
-                  </div>
+                  <div className="text-muted-foreground text-[12px]">5-year median</div>
                 </div>
               </div>
             ))}
@@ -175,103 +170,97 @@ export function FarFuturePanel({
         </Card>
       </div>
 
-      {/* 5 Historical Structural Scenarios (Computed directly from historical real spans, notes editable) */}
-      <div>
-        <h3 className="mb-2 text-sm font-semibold">
-          5 Structural Regimes (Empirical Ranges Computed Directly From Historical Windows)
-        </h3>
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {farFuture.structuralScenarios.map((sc) => (
-            <Card key={sc.id} className="flex flex-col justify-between">
-              <CardHeader className="pb-2">
+      {/* Structural Long-Horizon Backdrop Cards */}
+      <div className="grid items-start gap-6 md:grid-cols-3">
+        {farFuture.structuralScenarios.map((sc) => {
+          const isEditing = editingId === sc.id;
+          return (
+            <Card key={sc.id}>
+              <CardHeader>
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-sm">{sc.title}</CardTitle>
-                    <CardDescription className="text-xs">
-                      Empirical span: {sc.historicalSpanLabel} ({sc.sampleWindows10y} 10Y rolling
-                      months)
-                    </CardDescription>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="h-7 w-7 shrink-0"
-                    onClick={() => startEdit(sc.id, sc.description)}
-                    title="Edit structural thesis note"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
+                  <CardTitle>{sc.title}</CardTitle>
+                  {sc.isDescriptionEdited ? <Badge variant="info">Edited</Badge> : null}
                 </div>
+                <CardDescription className="tabular-nums">
+                  {sc.historicalSpanLabel} · 5-year median{" "}
+                  {formatPercent(sc.real5yMedianPct, { decimals: 1, signed: true })} · 10-year
+                  median {formatPercent(sc.real10yMedianPct, { decimals: 1, signed: true })}
+                </CardDescription>
               </CardHeader>
-
-              <CardContent className="space-y-3 text-xs">
-                {editingId === sc.id ? (
-                  <div className="space-y-2">
+              <CardContent className="space-y-3 text-[14px]">
+                {isEditing ? (
+                  <div className="space-y-2.5">
                     <textarea
+                      rows={4}
                       value={draftText}
                       onChange={(e) => setDraftText(e.target.value)}
-                      rows={3}
-                      className="bg-background w-full rounded-md border p-2 text-xs"
+                      aria-label={`Structural note for ${sc.title}`}
+                      className="bg-background w-full rounded-lg border p-2.5 text-[14px] leading-[1.5]"
                     />
-                    <div className="flex justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditingId(null)}
-                      >
-                        <X className="h-3.5 w-3.5" />
-                        <span>Cancel</span>
-                      </Button>
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
                         size="sm"
                         disabled={savingId === sc.id}
                         onClick={() => void saveEdit(sc.id)}
                       >
-                        <Save className="h-3.5 w-3.5" />
-                        <span>Save note</span>
+                        <Save className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Save</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setEditingId(null)}
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Cancel</span>
                       </Button>
                     </div>
                   </div>
                 ) : (
-                  <p className="text-muted-foreground leading-relaxed">
-                    {sc.description}
-                    {sc.isDescriptionEdited ? (
-                      <span className="text-primary ml-1.5 inline-flex items-center gap-0.5 text-[10px] font-medium">
-                        <Check className="h-3 w-3" /> Edited
-                      </span>
-                    ) : null}
-                  </p>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-muted-foreground leading-[1.5]">{sc.description}</p>
+                    <button
+                      type="button"
+                      aria-label={`Edit structural scenario ${sc.title}`}
+                      onClick={() => startEdit(sc.id, sc.description)}
+                      className="text-muted-foreground hover:text-foreground shrink-0 cursor-pointer rounded p-1"
+                    >
+                      {sc.isDescriptionEdited ? (
+                        <Check
+                          className="h-4 w-4 text-emerald-700 dark:text-emerald-300"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Edit3 className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                 )}
-
-                <div className="bg-muted/30 grid grid-cols-3 gap-2 rounded-lg border p-2 text-center font-mono tabular-nums">
+                <div className="grid grid-cols-2 gap-2 border-t pt-2.5 text-[13px] tabular-nums">
                   <div>
-                    <div className="text-muted-foreground text-[10px]">5Y Real Med</div>
-                    <div className="font-semibold">
-                      {sc.real5yMedianPct !== null ? `${sc.real5yMedianPct.toFixed(1)}%` : "—"}
-                    </div>
+                    <span className="text-muted-foreground">Real CAGR: </span>
+                    <span className="font-medium">
+                      {formatPercent(sc.spanTotalRealCagrPct, { decimals: 1, signed: true })}
+                    </span>
                   </div>
                   <div>
-                    <div className="text-muted-foreground text-[10px]">10Y Real Med</div>
-                    <div className="font-semibold">
-                      {sc.real10yMedianPct !== null ? `${sc.real10yMedianPct.toFixed(1)}%` : "—"}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground text-[10px]">Span Real DD</div>
-                    <div className="font-semibold text-rose-400">
+                    <span className="text-muted-foreground">Worst real drop: </span>
+                    <span className="font-medium text-red-700 dark:text-red-300">
                       {sc.spanWorstRealDrawdownPct !== null
-                        ? `-${sc.spanWorstRealDrawdownPct.toFixed(1)}%`
-                        : "—"}
-                    </div>
+                        ? formatPercent(-Math.abs(sc.spanWorstRealDrawdownPct), {
+                            decimals: 1,
+                            signed: true,
+                          })
+                        : "Unavailable"}
+                    </span>
                   </div>
                 </div>
               </CardContent>
             </Card>
-          ))}
-        </div>
+          );
+        })}
       </div>
     </section>
   );

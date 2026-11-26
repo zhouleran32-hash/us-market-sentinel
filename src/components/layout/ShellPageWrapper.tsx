@@ -13,6 +13,7 @@ export async function ShellPageWrapper({ children }: { children: React.ReactNode
     <AppShell
       initialTimezone={prefs.timezone}
       initialTheme={prefs.theme}
+      initialDetailMode={prefs.detailMode}
       initialServerUtc={now.toISOString()}
       appMode={appMode}
       marketStatus={marketStatus}

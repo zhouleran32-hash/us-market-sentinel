@@ -1,5 +1,8 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type Database from "better-sqlite3";
-import { desc } from "drizzle-orm";
+import { desc, eq } from "drizzle-orm";
 import { type BetterSQLite3Database } from "drizzle-orm/better-sqlite3";
 import { getDb, getSqlite } from "@/db";
 import * as schema from "@/db/schema";
@@ -8,16 +11,21 @@ import {
   getManualValuationInputs,
   loadAllSeriesPointsMap,
   type IndicatorTileView,
+  type ManualValuationInputs,
 } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
 import { getActiveNewsOverlayForRisk } from "@/lib/news/pipeline";
+import type { CalibrationReport } from "@/lib/risk/calibration";
+import { evaluateModelSanityRules, saveSanityAuditReport } from "@/lib/risk/sanity";
 import {
   computeCompositeRiskFromSeriesMap,
   type CompositeRiskResult,
   type ScoredCategoryDetail,
   type ScoredIndicatorDetail,
 } from "@/lib/risk/scoring";
+import type { CategoryWeights } from "@/config/risk-weights";
 import { getCategoryWeights } from "@/lib/risk/weights";
+import type { NearTermScenarioReport } from "@/lib/scenarios/types";
 
 export interface CategoryContributionDelta {
   categoryId: string;
@@ -49,6 +57,9 @@ export interface RiskSnapshotHistoryPoint {
 export interface RiskDashboardPayload {
   mode: "DEMO" | "LIVE";
   current: CompositeRiskResult;
+  coreScore?: number | null;
+  dataSnapshotHash?: string;
+  codeVersion?: string;
   deltas: {
     change1d: number | null;
     change1w: number | null;
@@ -64,10 +75,109 @@ export interface RiskDashboardPayload {
   history: RiskSnapshotHistoryPoint[];
 }
 
-function upsertSnapshotRow(
+let cachedCodeVersion: string | null = null;
+
+export function getAppCodeVersion(): string {
+  if (cachedCodeVersion) return cachedCodeVersion;
+  let pkgVersion = "0.1.0";
+  let gitShort = "local";
+  try {
+    const pkgPath = path.resolve(process.cwd(), "package.json");
+    const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as { version?: string };
+    if (pkg.version) pkgVersion = pkg.version;
+    const headPath = path.resolve(process.cwd(), ".git/HEAD");
+    if (fs.existsSync(headPath)) {
+      const head = fs.readFileSync(headPath, "utf8").trim();
+      if (head.startsWith("ref: ")) {
+        const refPath = path.resolve(process.cwd(), ".git", head.slice(5).trim());
+        if (fs.existsSync(refPath)) {
+          gitShort = fs.readFileSync(refPath, "utf8").trim().slice(0, 7);
+        }
+      } else {
+        gitShort = head.slice(0, 7);
+      }
+    }
+  } catch {
+    // Safe fallback if running outside git checkout.
+  }
+  cachedCodeVersion = `${pkgVersion}+${gitShort}`;
+  return cachedCodeVersion;
+}
+
+export function computeDataSnapshotHash(
+  pointsMap: Map<string, Array<{ observedAt: string; value: number }>>,
+  weights: CategoryWeights,
+  manualValuation: ManualValuationInputs | undefined,
+  newsOverlay: number
+): string {
+  const seriesFingerprints = Array.from(pointsMap.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([seriesId, pts]) => {
+      const last = pts.at(-1);
+      return `${seriesId}:${pts.length}:${last?.observedAt ?? ""}:${last?.value ?? ""}`;
+    });
+
+  const payload = JSON.stringify({
+    series: seriesFingerprints,
+    weights,
+    manualPe: manualValuation?.forwardPe ?? null,
+    manualAsOf: manualValuation?.forwardPeAsOf ?? null,
+    newsOverlay: Math.round(newsOverlay * 1000) / 1000,
+  });
+
+  return createHash("sha256").update(payload).digest("hex").slice(0, 16);
+}
+
+function runAndPersistSanityRules(
   res: CompositeRiskResult,
   db: BetterSQLite3Database<typeof schema>
+): number | null {
+  let calibration: CalibrationReport | null = null;
+  let nearTerm: NearTermScenarioReport | null = null;
+
+  try {
+    const calRow = db
+      .select()
+      .from(schema.calibrationCache)
+      .where(eq(schema.calibrationCache.id, "core_v1"))
+      .get();
+    if (calRow) {
+      const parsed = JSON.parse(calRow.payloadJson) as { calibration?: CalibrationReport };
+      calibration = parsed.calibration ?? null;
+    }
+
+    const scenRow = db
+      .select()
+      .from(schema.scenarioSnapshots)
+      .orderBy(desc(schema.scenarioSnapshots.asOfDate))
+      .limit(1)
+      .get();
+    if (scenRow) {
+      const parsed = JSON.parse(scenRow.payloadJson) as { nearTerm?: NearTermScenarioReport };
+      nearTerm = parsed.nearTerm ?? null;
+    }
+
+    const coreScore = calibration?.currentCoreScore ?? null;
+    const report = evaluateModelSanityRules({
+      riskResult: res,
+      coreScore,
+      calibration,
+      nearTerm,
+    });
+    saveSanityAuditReport(report, db);
+    return coreScore;
+  } catch {
+    return calibration?.currentCoreScore ?? null;
+  }
+}
+
+function upsertSnapshotRow(
+  res: CompositeRiskResult,
+  db: BetterSQLite3Database<typeof schema>,
+  metadata?: { dataSnapshotHash?: string; codeVersion?: string }
 ): void {
+  const hash = metadata?.dataSnapshotHash ?? null;
+  const codeVersion = metadata?.codeVersion ?? getAppCodeVersion();
   db.insert(schema.snapshots)
     .values({
       asOfDate: res.asOfDate,
@@ -81,6 +191,8 @@ function upsertSnapshotRow(
       categoryScoresJson: JSON.stringify(res.categories),
       indicatorDetailsJson: JSON.stringify(res.indicators),
       weightsJson: JSON.stringify(res.weightsUsed),
+      dataSnapshotHash: hash,
+      codeVersion,
     })
     .onConflictDoUpdate({
       target: schema.snapshots.asOfDate,
@@ -95,6 +207,8 @@ function upsertSnapshotRow(
         categoryScoresJson: JSON.stringify(res.categories),
         indicatorDetailsJson: JSON.stringify(res.indicators),
         weightsJson: JSON.stringify(res.weightsUsed),
+        dataSnapshotHash: hash,
+        codeVersion,
       },
     })
     .run();
@@ -121,7 +235,15 @@ export function computeAndSaveRiskSnapshot(options?: {
     categoryNewsAdjustments: newsState.categoryAdjustments,
   });
 
-  upsertSnapshotRow(result, db);
+  const dataSnapshotHash = computeDataSnapshotHash(
+    pointsMap,
+    weights,
+    manualValuation,
+    newsState.cappedOverlayPts
+  );
+  const codeVersion = getAppCodeVersion();
+  upsertSnapshotRow(result, db, { dataSnapshotHash, codeVersion });
+  runAndPersistSanityRules(result, db);
   return result;
 }
 
@@ -285,10 +407,20 @@ export function getRiskDashboardPayload(options?: {
     categoryNewsAdjustments: newsState.categoryAdjustments,
   });
 
+  const dataSnapshotHash = computeDataSnapshotHash(
+    pointsMap,
+    weights,
+    manualValuation,
+    newsState.cappedOverlayPts
+  );
+  const codeVersion = getAppCodeVersion();
+  let coreScore: number | null = null;
+
   // In LIVE mode, persist current snapshot and check stored snapshot history
   let history: RiskSnapshotHistoryPoint[] = [];
   if (appMode.mode === "LIVE") {
-    upsertSnapshotRow(current, db);
+    upsertSnapshotRow(current, db, { dataSnapshotHash, codeVersion });
+    coreScore = runAndPersistSanityRules(current, db);
     const rows = db
       .select()
       .from(schema.snapshots)
@@ -361,6 +493,9 @@ export function getRiskDashboardPayload(options?: {
   return {
     mode: appMode.mode,
     current,
+    coreScore,
+    dataSnapshotHash,
+    codeVersion,
     deltas: {
       change1d: delta(prev1d),
       change1w: delta(prev1w),
@@ -424,6 +559,9 @@ export function attachRiskToIndicatorTiles(
   for (const ind of currentRisk.indicators) {
     if (!ind.isAvailable || !levelMatchIds.has(ind.id)) continue;
     bySeries.set(ind.usedSeriesId, ind);
+    if (ind.id === "forward_pe") {
+      bySeries.set("yahoo:SPY_TRAILING_PE", ind);
+    }
   }
 
   // Also map derived SMA distance tiles cleanly to their corresponding indicator scores

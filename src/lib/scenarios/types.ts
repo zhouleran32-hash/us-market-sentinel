@@ -6,6 +6,9 @@ export interface EarlyWarningSignal {
   status: EarlyWarningStatus;
   currentValueLabel: string;
   thresholdLabel: string;
+  triggerShort?: string;
+  plainMeaning?: string;
+  progressPct?: number;
   seriesId: string;
 }
 

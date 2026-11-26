@@ -98,6 +98,8 @@ export const snapshots = sqliteTable("snapshots", {
   categoryScoresJson: text("category_scores_json").notNull(),
   indicatorDetailsJson: text("indicator_details_json").notNull(),
   weightsJson: text("weights_json").notNull(),
+  dataSnapshotHash: text("data_snapshot_hash"),
+  codeVersion: text("code_version"),
 });
 
 export type SnapshotRow = typeof snapshots.$inferSelect;

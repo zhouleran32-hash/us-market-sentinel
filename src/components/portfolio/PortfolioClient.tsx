@@ -3,11 +3,22 @@
 import * as React from "react";
 import Link from "next/link";
 import { AlertTriangle, Lock, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import {
+  formatAsOf,
+  formatCount,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+  formatRatio,
+  formatScore,
+} from "@/lib/format";
 import type { PortfolioDashboardPayload } from "@/lib/opportunities/store";
+import { summarizePortfolioPage } from "@/lib/summary/page-summaries";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface PortfolioClientProps {
@@ -16,8 +27,7 @@ interface PortfolioClientProps {
 }
 
 function fmtSignedDollars(val: number): string {
-  const prefix = val >= 0 ? "+" : "-";
-  return `${prefix}$${Math.abs(val).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  return formatCurrency(val, { decimals: 0, signed: true });
 }
 
 export function PortfolioClient({ initialPayload, timezone }: PortfolioClientProps) {
@@ -99,7 +109,7 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
       };
       if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
       setPayload(json);
-      setMessage("Refreshed live quotes, empirical 1Y betas & SPY hedge chain.");
+      setMessage("Refreshed live quotes, 1-year betas, and SPY hedge pricing.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Refresh failed");
     } finally {
@@ -107,110 +117,142 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">
-              Portfolio Stress Test & Hedge Assistant
-            </h1>
-            <Badge variant="success" className="gap-1">
-              <Lock className="h-3 w-3" aria-hidden="true" />
-              <span>Local SQLite Only</span>
-            </Badge>
-          </div>
-          <p className="text-muted-foreground text-sm">
-            Manual holdings tracker with 1Y SPY regression beta, drawdown stress at -10%/-20%/-30%,
-            Scenario A–E P&L, and defined-risk put-spread hedges under your budget.
-          </p>
-          <p className="text-muted-foreground text-xs">
-            As of {payload.asOfDate} ({timezone}) · Hedge Budget Cap{" "}
-            {payload.profile.hedgeBudgetPct}% ($
-            {summary.hedgeBudgetUsd.toLocaleString("en-US")}) · Composite Risk{" "}
-            {payload.compositeRiskScore.toFixed(2)}/10 ·{" "}
-            <Link href="/settings" className="underline">
-              Configure profile & reserve cash
-            </Link>
-          </p>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={refreshing}
-          onClick={handleRefreshQuotes}
-        >
-          <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>{refreshing ? "Updating..." : "Refresh Live Quotes & Betas"}</span>
-        </Button>
-      </div>
+  const shock20 = summary.drawdownShocks.find((s) => Math.abs(s.spxMovePct) === 20);
+  const pageSummary = summarizePortfolioPage({
+    holdingsCount: summary.positions.length,
+    totalValueUsd: summary.totalMarketValueUsd,
+    beta: summary.portfolioBetaVsSpy,
+    stress20LossUsd: shock20 ? shock20.estimatedDollarPnl : 0,
+  });
 
-      <div className="flex items-center gap-2 rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-2 text-xs text-sky-900 dark:text-sky-200">
+  return (
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Portfolio Stress Test & Hedge Assistant"
+        subtitle={`Manual local holdings tracker with 1-year regression beta, −10%/−20%/−30% drawdown estimates, Scenario A–E outcomes, and budgeted put-spread hedges (${timezone} display).`}
+        todaySummary={pageSummary}
+        badges={
+          <>
+            <Badge variant="success" className="gap-1.5">
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Local SQLite only</span>
+            </Badge>
+            <Badge variant="outline" className="tabular-nums">
+              Data as of {formatAsOf(payload.asOfDate)}
+            </Badge>
+          </>
+        }
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={refreshing}
+            onClick={handleRefreshQuotes}
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{refreshing ? "Updating..." : "Refresh quotes & betas"}</span>
+          </Button>
+        }
+      />
+
+      <p className="text-muted-foreground text-sm">
+        Hedge budget cap:{" "}
+        <strong className="text-foreground tabular-nums">
+          {formatPercent(payload.profile.hedgeBudgetPct, { decimals: 1 })} (
+          {formatCurrency(summary.hedgeBudgetUsd, { decimals: 0 })})
+        </strong>{" "}
+        · Composite risk score:{" "}
+        <strong className="text-foreground tabular-nums">
+          {formatScore(payload.compositeRiskScore)} out of 10
+        </strong>{" "}
+        ·{" "}
+        <Link href="/settings" className="text-foreground underline underline-offset-4">
+          Configure profile and reserve cash
+        </Link>
+      </p>
+
+      <div className="flex items-center gap-2.5 rounded-lg border border-sky-600/35 bg-sky-500/10 px-4 py-3 text-sm text-sky-950 dark:text-sky-200">
         <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
         <span>{summary.privacyGuarantee}</span>
       </div>
 
       {summary.concentrationWarning ? (
-        <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+        <div className="flex items-center gap-2.5 rounded-lg border border-amber-600/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-950 dark:text-amber-200">
           <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{summary.concentrationWarning}</span>
         </div>
       ) : null}
 
       {/* Top KPI Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
-          <CardHeader className="pb-1">
-            <CardDescription className="text-xs">Tracked Market Value</CardDescription>
-            <CardTitle data-testid="portfolio-total-value" className="font-mono text-2xl">
-              ${summary.totalMarketValueUsd.toLocaleString("en-US")}
+          <CardHeader className="pb-2">
+            <CardDescription className="text-sm">Tracked market value</CardDescription>
+            <CardTitle
+              data-testid="portfolio-total-value"
+              className="text-3xl font-bold tracking-tight tabular-nums"
+            >
+              {formatCurrency(summary.totalMarketValueUsd, { decimals: 0 })}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground text-xs">
-            Cost basis ${summary.totalCostBasisUsd.toLocaleString("en-US")}
+          <CardContent className="text-muted-foreground text-sm tabular-nums">
+            Cost basis {formatCurrency(summary.totalCostBasisUsd, { decimals: 0 })}
           </CardContent>
         </Card>
+
         <Card>
-          <CardHeader className="pb-1">
-            <CardDescription className="text-xs">Unrealized P&L</CardDescription>
+          <CardHeader className="pb-2">
+            <CardDescription className="text-sm">Unrealized profit / loss</CardDescription>
             <CardTitle
-              className={`font-mono text-2xl ${
+              className={`text-3xl font-bold tracking-tight tabular-nums ${
                 summary.totalUnrealizedPnlUsd >= 0
-                  ? "text-emerald-600 dark:text-emerald-400"
-                  : "text-rose-600 dark:text-rose-400"
+                  ? "text-emerald-700 dark:text-emerald-300"
+                  : "text-red-700 dark:text-red-300"
               }`}
             >
               {fmtSignedDollars(summary.totalUnrealizedPnlUsd)}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground font-mono text-xs">
-            {summary.totalUnrealizedPnlPct >= 0 ? "+" : ""}
-            {summary.totalUnrealizedPnlPct.toFixed(1)}%
+          <CardContent className="text-muted-foreground text-sm tabular-nums">
+            {formatPercent(summary.totalUnrealizedPnlPct, { decimals: 1, signed: true })}
           </CardContent>
         </Card>
+
         <Card>
-          <CardHeader className="pb-1">
-            <CardDescription className="text-xs">1Y Empirical Beta vs SPY</CardDescription>
-            <CardTitle data-testid="portfolio-beta" className="font-mono text-2xl">
-              {summary.portfolioBetaVsSpy.toFixed(2)}x
+          <CardHeader className="pb-2">
+            <CardDescription className="text-sm">1-year beta vs SPY</CardDescription>
+            <CardTitle
+              data-testid="portfolio-beta"
+              className="text-3xl font-bold tracking-tight tabular-nums"
+            >
+              {formatRatio(summary.portfolioBetaVsSpy, { decimals: 2 })}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground text-xs">
-            Across {summary.betaWeightedPositionsCount} tracked holdings
+          <CardContent className="text-muted-foreground text-sm">
+            Across {formatCount(summary.betaWeightedPositionsCount, "tracked holding")}
           </CardContent>
         </Card>
+
         <Card>
-          <CardHeader className="pb-1">
-            <CardDescription className="text-xs">Top Position Weight</CardDescription>
-            <CardTitle className="font-mono text-2xl">
-              {summary.topHoldingTicker
-                ? `${summary.topHoldingTicker} (${summary.topHoldingWeightPct.toFixed(1)}%)`
-                : "None"}
+          <CardHeader className="pb-2">
+            <CardDescription className="text-sm">Largest position weight</CardDescription>
+            <CardTitle className="text-3xl font-bold tracking-tight tabular-nums">
+              {summary.topHoldingTicker ? (
+                <>
+                  <span className="font-mono">{summary.topHoldingTicker}</span>{" "}
+                  <span>({formatPercent(summary.topHoldingWeightPct, { decimals: 1 })})</span>
+                </>
+              ) : (
+                "None"
+              )}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground text-xs">
-            Protected reserve note in Settings
+          <CardContent className="text-muted-foreground text-sm">
+            Protected reserve configured in Settings
           </CardContent>
         </Card>
       </div>
@@ -218,15 +260,15 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
       {/* Add / Edit Local Holding Form */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Add or Update Local Holding</CardTitle>
-          <CardDescription className="text-xs">
-            Saved directly in your local database. Holdings with ≥100 shares automatically unlock
-            Covered Call and Collar analysis.
+          <CardTitle className="text-lg">Add or Update Local Holding</CardTitle>
+          <CardDescription className="text-sm">
+            Saved locally in SQLite. Holdings with 100 or more shares automatically unlock Covered
+            Call and Collar analysis.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-3">
+        <CardContent className="space-y-4">
           <form onSubmit={handleSaveHolding} className="grid gap-3 sm:grid-cols-6 sm:items-end">
-            <label className="space-y-1 text-xs">
+            <label className="space-y-1.5 text-sm">
               <span className="text-muted-foreground font-medium">Ticker</span>
               <Input
                 required
@@ -237,7 +279,7 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
                 className="font-mono uppercase"
               />
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-1.5 text-sm">
               <span className="text-muted-foreground font-medium">Shares</span>
               <Input
                 required
@@ -247,11 +289,11 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
                 aria-label="Holding Shares"
                 value={shares}
                 onChange={(e) => setShares(e.target.value)}
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1 text-xs">
-              <span className="text-muted-foreground font-medium">Cost Basis ($)</span>
+            <label className="space-y-1.5 text-sm">
+              <span className="text-muted-foreground font-medium">Cost basis ($)</span>
               <Input
                 required
                 type="number"
@@ -261,10 +303,10 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
                 aria-label="Holding Cost Basis"
                 value={costBasis}
                 onChange={(e) => setCostBasis(e.target.value)}
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-1.5 text-sm">
               <span className="text-muted-foreground font-medium">Sector (optional)</span>
               <Input
                 placeholder="Technology"
@@ -273,10 +315,10 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
                 onChange={(e) => setSector(e.target.value)}
               />
             </label>
-            <label className="space-y-1 text-xs">
+            <label className="space-y-1.5 text-sm">
               <span className="text-muted-foreground font-medium">Note (optional)</span>
               <Input
-                placeholder="Core compounder"
+                placeholder="Core holding"
                 aria-label="Holding Note"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
@@ -288,10 +330,12 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
             </Button>
           </form>
           {message ? (
-            <div className="text-xs text-emerald-700 dark:text-emerald-300">{message}</div>
+            <div className="text-sm font-medium text-emerald-700 dark:text-emerald-300">
+              {message}
+            </div>
           ) : null}
           {errorMsg ? (
-            <div className="text-xs text-rose-600 dark:text-rose-400">{errorMsg}</div>
+            <div className="text-sm font-medium text-red-700 dark:text-red-300">{errorMsg}</div>
           ) : null}
         </CardContent>
       </Card>
@@ -299,63 +343,73 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
       {/* Holdings Table */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">
+          <CardTitle className="text-lg">
             Current Local Holdings ({summary.positions.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="min-w-0 overflow-x-auto">
           {summary.positions.length === 0 ? (
-            <div className="text-muted-foreground py-6 text-center text-xs">
-              No holdings added yet. Add a ticker above to calculate beta, -10%/-20%/-30% crash
-              exposure, and defined-risk hedges.
+            <div className="text-muted-foreground py-6 text-center text-sm">
+              No holdings added yet. Add a ticker above to compute portfolio beta, drawdown stress,
+              and defined-risk hedges.
             </div>
           ) : (
-            <table className="w-full min-w-[680px] text-left text-xs">
+            <table className="w-full min-w-[740px] text-left text-sm">
               <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th className="py-2 pr-3 font-medium">Ticker</th>
-                  <th className="py-2 pr-3 font-medium">Shares</th>
-                  <th className="py-2 pr-3 font-medium">Cost</th>
-                  <th className="py-2 pr-3 font-medium">Price</th>
-                  <th className="py-2 pr-3 font-medium">Value</th>
-                  <th className="py-2 pr-3 font-medium">Weight</th>
-                  <th className="py-2 pr-3 font-medium">1Y Beta</th>
-                  <th className="py-2 pr-3 font-medium">P&L</th>
-                  <th className="py-2 pr-3 font-medium">Options Tier</th>
-                  <th className="py-2 text-right font-medium">Action</th>
+                <tr className="text-muted-foreground border-b text-xs">
+                  <th className="py-2.5 pr-3 font-medium">Ticker</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Shares</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Cost basis</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Current price</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Market value</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Weight</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">1-year beta</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Unrealized P&amp;L</th>
+                  <th className="py-2.5 pr-3 font-medium">Options tier</th>
+                  <th className="py-2.5 text-right font-medium">Remove</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y tabular-nums">
                 {summary.positions.map((pos) => (
                   <tr key={pos.id} data-testid={`holding-row-${pos.ticker}`}>
-                    <td className="py-2 pr-3 font-mono font-semibold">{pos.ticker}</td>
-                    <td className="py-2 pr-3 font-mono">{pos.shares}</td>
-                    <td className="py-2 pr-3 font-mono">${pos.costBasis.toFixed(2)}</td>
-                    <td className="py-2 pr-3 font-mono">
-                      ${pos.currentPrice?.toFixed(2) ?? "N/A"}
+                    <td className="py-2.5 pr-3 font-mono font-semibold">{pos.ticker}</td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {formatNumber(pos.shares, { decimals: 0 })}
                     </td>
-                    <td className="py-2 pr-3 font-mono font-semibold">
-                      ${pos.marketValueUsd?.toLocaleString("en-US") ?? "0"}
+                    <td className="py-2.5 pr-3 text-right">
+                      {formatCurrency(pos.costBasis, { decimals: 2 })}
                     </td>
-                    <td className="py-2 pr-3 font-mono">{pos.weightPct.toFixed(1)}%</td>
-                    <td className="py-2 pr-3 font-mono">{pos.betaVsSpy.toFixed(2)}x</td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {pos.currentPrice !== null
+                        ? formatCurrency(pos.currentPrice, { decimals: 2 })
+                        : "Unavailable"}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right font-semibold">
+                      {formatCurrency(pos.marketValueUsd ?? 0, { decimals: 0 })}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {formatPercent(pos.weightPct, { decimals: 1 })}
+                    </td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {formatRatio(pos.betaVsSpy, { decimals: 2 })}
+                    </td>
                     <td
-                      className={`py-2 pr-3 font-mono font-semibold ${
+                      className={`py-2.5 pr-3 text-right font-semibold ${
                         (pos.unrealizedPnlUsd ?? 0) >= 0
-                          ? "text-emerald-600 dark:text-emerald-400"
-                          : "text-rose-600 dark:text-rose-400"
+                          ? "text-emerald-700 dark:text-emerald-300"
+                          : "text-red-700 dark:text-red-300"
                       }`}
                     >
                       {fmtSignedDollars(pos.unrealizedPnlUsd ?? 0)}
                     </td>
-                    <td className="py-2 pr-3">
+                    <td className="py-2.5 pr-3">
                       {pos.eligibleForCoveredCall ? (
-                        <Badge variant="success">Covered Call Ready</Badge>
+                        <Badge variant="success">Covered call ready</Badge>
                       ) : (
-                        <Badge variant="outline">&lt;100 sh</Badge>
+                        <Badge variant="outline">&lt;100 shares</Badge>
                       )}
                     </td>
-                    <td className="py-2 text-right">
+                    <td className="py-2.5 text-right">
                       <Button
                         type="button"
                         size="sm"
@@ -363,7 +417,10 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
                         onClick={() => handleDelete(pos.id)}
                         aria-label={`Delete ${pos.ticker}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                        <Trash2
+                          className="h-4 w-4 text-red-700 dark:text-red-300"
+                          aria-hidden="true"
+                        />
                       </Button>
                     </td>
                   </tr>
@@ -375,32 +432,33 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
       </Card>
 
       {/* Stress Tests & Near-Term Scenario Impact */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">
-              Drawdown Stress Test (-10% / -20% / -30% SPX)
+            <CardTitle className="text-lg">
+              Drawdown Stress Test (−10% / −20% / −30% S&amp;P 500)
             </CardTitle>
-            <CardDescription className="text-xs">
-              Beta-adjusted estimated loss using portfolio beta{" "}
-              {summary.portfolioBetaVsSpy.toFixed(2)}x.
+            <CardDescription className="text-sm">
+              Estimated dollar loss weighted by your portfolio beta of{" "}
+              {formatRatio(summary.portfolioBetaVsSpy, { decimals: 2 })}.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
+          <CardContent className="space-y-3 text-sm">
             {summary.drawdownShocks.map((shock) => (
               <div
                 key={shock.shockLabel}
                 data-testid={`stress-shock-${Math.abs(shock.spxMovePct)}`}
-                className="bg-muted/25 flex items-center justify-between rounded-lg border px-3 py-2"
+                className="bg-muted/25 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-4 py-3"
               >
-                <div>
+                <div className="min-w-0">
                   <div className="font-semibold">{shock.shockLabel}</div>
-                  <div className="text-muted-foreground text-[11px]">
-                    Est. portfolio move {shock.estimatedPortfolioMovePct}% · Ending value $
-                    {shock.estimatedEndingValueUsd.toLocaleString("en-US")}
+                  <div className="text-muted-foreground text-xs tabular-nums">
+                    Estimated portfolio move{" "}
+                    {formatPercent(shock.estimatedPortfolioMovePct, { decimals: 1, signed: true })}{" "}
+                    · Ending value {formatCurrency(shock.estimatedEndingValueUsd, { decimals: 0 })}
                   </div>
                 </div>
-                <span className="font-mono text-sm font-bold text-rose-600 dark:text-rose-400">
+                <span className="font-bold text-red-700 tabular-nums dark:text-red-300">
                   {fmtSignedDollars(shock.estimatedDollarPnl)}
                 </span>
               </div>
@@ -410,32 +468,32 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
 
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">Near-Term Scenario A–E Portfolio Impact</CardTitle>
-            <CardDescription className="text-xs">
-              Depends on Phase 4 model probabilities and 1Y empirical beta.
+            <CardTitle className="text-lg">Near-Term Scenario A–E Portfolio Impact</CardTitle>
+            <CardDescription className="text-sm">
+              Projected outcomes using near-term scenario odds and 1-year beta.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
+          <CardContent className="space-y-3 text-sm">
             {summary.scenarioOutcomes.map((sc) => (
               <div
                 key={sc.scenarioId}
-                className="bg-muted/25 flex items-center justify-between rounded-lg border px-3 py-2"
+                className="bg-muted/25 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-lg border px-4 py-3"
               >
-                <div>
+                <div className="min-w-0">
                   <div className="font-semibold">
-                    {sc.title} ({sc.probabilityPct.toFixed(0)}%)
+                    {sc.title} ({formatPercent(sc.probabilityPct, { decimals: 0 })})
                   </div>
-                  <div className="text-muted-foreground text-[11px]">
-                    SPX mid {sc.spxMidMovePct >= 0 ? "+" : ""}
-                    {sc.spxMidMovePct}% · Ending value $
-                    {sc.estimatedEndingValueUsd.toLocaleString("en-US")}
+                  <div className="text-muted-foreground text-xs tabular-nums">
+                    S&amp;P 500 midpoint{" "}
+                    {formatPercent(sc.spxMidMovePct, { decimals: 1, signed: true })} · Ending value{" "}
+                    {formatCurrency(sc.estimatedEndingValueUsd, { decimals: 0 })}
                   </div>
                 </div>
                 <span
-                  className={`font-mono text-sm font-bold ${
+                  className={`font-bold tabular-nums ${
                     sc.estimatedDollarPnl >= 0
-                      ? "text-emerald-600 dark:text-emerald-400"
-                      : "text-rose-600 dark:text-rose-400"
+                      ? "text-emerald-700 dark:text-emerald-300"
+                      : "text-red-700 dark:text-red-300"
                   }`}
                 >
                   {fmtSignedDollars(sc.estimatedDollarPnl)}
@@ -447,64 +505,66 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
       </div>
 
       {/* Hedge Assistant: Defined-Risk Put Spread + Non-Option Alternatives */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">
-              Hedge Assistant: Defined-Risk Put Spread (90–180 DTE)
+            <CardTitle className="text-lg">
+              Hedge Assistant: Defined-Risk Put Spread (90 to 180 Days)
             </CardTitle>
-            <CardDescription className="text-xs">
-              Bounded hedge capped within {payload.profile.hedgeBudgetPct}% budget ($
-              {summary.hedgeBudgetUsd.toLocaleString("en-US")}).
+            <CardDescription className="text-sm">
+              Capped within your {formatPercent(payload.profile.hedgeBudgetPct, { decimals: 1 })}{" "}
+              annual hedge budget ({formatCurrency(summary.hedgeBudgetUsd, { decimals: 0 })}).
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 text-xs">
+          <CardContent className="space-y-4 text-sm">
             {summary.putSpreadProposal ? (
               <>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="info">
-                    {summary.putSpreadProposal.contracts}x {summary.putSpreadProposal.hedgeSymbol}{" "}
+                    {summary.putSpreadProposal.contracts}× {summary.putSpreadProposal.hedgeSymbol}{" "}
                     {summary.putSpreadProposal.longStrike}/{summary.putSpreadProposal.shortStrike}{" "}
-                    Put Spread
+                    put spread
                   </Badge>
                   <Badge
                     variant={summary.putSpreadProposal.withinHedgeBudget ? "success" : "warning"}
                   >
-                    Debit ${summary.putSpreadProposal.totalDebitUsd.toLocaleString("en-US")} (
-                    {summary.putSpreadProposal.debitPctOfPortfolio}%)
+                    Debit {formatCurrency(summary.putSpreadProposal.totalDebitUsd, { decimals: 0 })}{" "}
+                    ({formatPercent(summary.putSpreadProposal.debitPctOfPortfolio, { decimals: 2 })}
+                    )
                   </Badge>
                 </div>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground prose-measure leading-relaxed text-pretty">
                   {summary.putSpreadProposal.summary}
                 </p>
-                <div className="bg-muted/25 grid grid-cols-3 gap-2 rounded-lg border p-2.5 font-mono">
+                <div className="bg-muted/25 grid grid-cols-1 gap-3 rounded-lg border p-3.5 tabular-nums sm:grid-cols-3">
                   <div>
-                    <div className="text-muted-foreground text-[10px]">-10% SPX Hedge</div>
-                    <div className="font-bold">
+                    <div className="text-muted-foreground text-xs">At −10% S&amp;P 500</div>
+                    <div className="mt-0.5 font-bold">
                       {fmtSignedDollars(summary.putSpreadProposal.crashPayoffMinus10PctUsd)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground text-[10px]">-20% SPX Hedge</div>
-                    <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                    <div className="text-muted-foreground text-xs">At −20% S&amp;P 500</div>
+                    <div className="mt-0.5 font-bold text-emerald-700 dark:text-emerald-300">
                       {fmtSignedDollars(summary.putSpreadProposal.crashPayoffMinus20PctUsd)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground text-[10px]">-30% Max Spread</div>
-                    <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                    <div className="text-muted-foreground text-xs">At −30% maximum spread</div>
+                    <div className="mt-0.5 font-bold text-emerald-700 dark:text-emerald-300">
                       {fmtSignedDollars(summary.putSpreadProposal.crashPayoffMinus30PctUsd)}
                     </div>
                   </div>
                 </div>
-                <div className="text-muted-foreground text-[11px]">
-                  {summary.putSpreadProposal.sourceName} · Exp{" "}
-                  {summary.putSpreadProposal.expirationDate} ({summary.putSpreadProposal.dte} DTE)
+                <div className="text-muted-foreground text-xs">
+                  {summary.putSpreadProposal.sourceName} · Expires{" "}
+                  {formatAsOf(summary.putSpreadProposal.expirationDate)} (
+                  {formatCount(summary.putSpreadProposal.dte, "day")} to expiry)
                 </div>
               </>
             ) : (
               <div className="text-muted-foreground">
-                Refresh live quotes to construct a put-spread hedge quote.
+                Refresh live quotes to price a put-spread hedge quote.
               </div>
             )}
           </CardContent>
@@ -512,23 +572,25 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
 
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">Non-Option Hedge Alternatives & Trade-Offs</CardTitle>
-            <CardDescription className="text-xs">
-              Concrete zero-decay portfolio adjustments vs options hedging.
+            <CardTitle className="text-lg">Non-Option Hedge Alternatives</CardTitle>
+            <CardDescription className="text-sm">
+              Zero-decay portfolio adjustments compared against buying put options.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-xs">
+          <CardContent className="space-y-3 text-sm">
             {summary.nonOptionAlternatives.map((alt) => (
-              <div key={alt.id} className="bg-muted/25 space-y-1 rounded-lg border p-2.5">
+              <div key={alt.id} className="bg-muted/25 space-y-1.5 rounded-lg border p-3.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">{alt.title}</span>
-                  <Badge variant="outline">
-                    Saves ~${alt.estimatedSavingsAt20PctCrashUsd.toLocaleString("en-US")} at -20%
+                  <Badge variant="outline" className="tabular-nums">
+                    Saves about{" "}
+                    {formatCurrency(alt.estimatedSavingsAt20PctCrashUsd, { decimals: 0 })} in a −20%
+                    drop
                   </Badge>
                 </div>
-                <p className="text-muted-foreground">{alt.actionSummary}</p>
-                <p className="text-muted-foreground text-[11px]">
-                  <strong>Trade-off:</strong> {alt.tradeOff}
+                <p className="text-muted-foreground leading-relaxed">{alt.actionSummary}</p>
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  <strong className="text-foreground">Trade-off:</strong> {alt.tradeOff}
                 </p>
               </div>
             ))}
@@ -536,7 +598,7 @@ export function PortfolioClient({ initialPayload, timezone }: PortfolioClientPro
         </Card>
       </div>
 
-      <p className="text-muted-foreground border-t pt-3 text-center text-xs">
+      <p className="text-muted-foreground border-t pt-4 text-center text-xs">
         Educational portfolio stress tool only — no brokerage connections and no automated order
         execution.
       </p>

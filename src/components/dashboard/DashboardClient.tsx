@@ -16,6 +16,7 @@ import { MarketTimeSeriesChart } from "@/components/charts/MarketTimeSeriesChart
 import { RiskHeroGauge } from "@/components/charts/RiskHeroGauge";
 import { ProbabilityCardsRow } from "@/components/dashboard/ProbabilityCardsRow";
 import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { DailyBriefingCard } from "@/components/news/DailyBriefingCard";
 import { TopNewsCard } from "@/components/news/TopNewsCard";
 import { CategoryBarsCard } from "@/components/risk/CategoryBarsCard";
@@ -26,6 +27,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { CalendarEventItem } from "@/lib/calendar/events";
+import { formatAsOf, formatPercent } from "@/lib/format";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
 import type { NewsDashboardPayload } from "@/lib/news/types";
@@ -33,6 +35,7 @@ import type { AnalogReport } from "@/lib/risk/analogs";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import type { NearTermScenarioReport } from "@/lib/scenarios/types";
+import { summarizeDashboardPage } from "@/lib/summary/page-summaries";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface DashboardClientProps {
@@ -166,7 +169,7 @@ export function DashboardClient({
       }
       const totalPts = json.outcomes?.reduce((acc, item) => acc + item.pointsUpserted, 0) ?? 0;
       setSyncMessage(
-        `Synced ${totalPts.toLocaleString("en-US")} data points & updated risk score.`
+        `Synced ${totalPts.toLocaleString("en-US")} data points and updated risk score.`
       );
       await reloadAll();
       setChartRefresh((n) => n + 1);
@@ -177,55 +180,71 @@ export function DashboardClient({
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Market-Risk Command Center</h1>
-          <p className="text-muted-foreground text-sm">
-            {populatedCount} of {tiles.length} tracked indicators populated
-            {initialMode === "DEMO"
-              ? " from bundled DEMO fixtures."
-              : initialHasFredKey
-                ? " from live market, CBOE, Shiller, SSGA, and FRED API feeds."
-                : " from live Yahoo, CBOE, Shiller, SSGA, and official FRED public CSV feeds."}
-          </p>
-        </div>
+  const topPillar = [...risk.current.categories].sort(
+    (a, b) => (b.score10 ?? -1) - (a.score10 ?? -1)
+  )[0];
+  const dominantScenario = [...nearTerm.scenarios].sort(
+    (a, b) => b.probabilityPct - a.probabilityPct
+  )[0];
+  const prob10in3m = calibration.headlineCards.find((c) => c.horizon === "3m")?.tiltedProbPct;
 
-        <div className="flex flex-wrap items-center gap-2">
-          {initialMode !== "DEMO" ? (
-            <Button type="button" onClick={handleSyncNow} disabled={syncing}>
-              <RefreshCw
-                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
-                aria-hidden="true"
-              />
-              <span>{syncing ? "Syncing Feeds..." : "Sync Live Data"}</span>
-            </Button>
-          ) : null}
-          <Link
-            href="/risk"
-            className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-sm font-medium transition-colors"
-          >
-            <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-            <span>Risk Breakdown</span>
-          </Link>
-          <Link
-            href="/indicators"
-            className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-4 text-sm font-medium transition-colors"
-          >
-            <Activity className="h-4 w-4" aria-hidden="true" />
-            <span>All Indicators</span>
-          </Link>
-        </div>
-      </div>
+  const todaySummary = summarizeDashboardPage({
+    compositeScore: newsOverlayEnabled ? risk.current.compositeScore : risk.current.quantScore,
+    bandLabel: risk.current.band.name,
+    topPillarLabel: topPillar?.label,
+    prob10in3m,
+    dominantScenarioLabel: dominantScenario?.shortLabel,
+    dominantScenarioPct: dominantScenario?.probabilityPct,
+  });
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Market-Risk Command Center"
+        subtitle={`${populatedCount} of ${tiles.length} tracked indicators populated${
+          initialMode === "DEMO"
+            ? " from bundled DEMO fixtures."
+            : initialHasFredKey
+              ? " from live Yahoo, CBOE, Shiller, SSGA, and FRED API feeds."
+              : " from live Yahoo, CBOE, Shiller, SSGA, and official FRED CSV feeds."
+        }`}
+        actions={
+          <>
+            {initialMode !== "DEMO" ? (
+              <Button type="button" onClick={() => void handleSyncNow()} disabled={syncing}>
+                <RefreshCw
+                  className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{syncing ? "Syncing..." : "Sync Live Data"}</span>
+              </Button>
+            ) : null}
+            <Link
+              href="/risk"
+              className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-[14px] font-medium transition-colors"
+            >
+              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              <span>Risk Breakdown</span>
+            </Link>
+            <Link
+              href="/indicators"
+              className="hover:bg-muted inline-flex h-10 items-center gap-1.5 rounded-lg border px-3.5 text-[14px] font-medium transition-colors"
+            >
+              <Activity className="h-4 w-4" aria-hidden="true" />
+              <span>All Indicators</span>
+            </Link>
+          </>
+        }
+        todaySummary={todaySummary}
+      />
 
       {syncMessage ? (
         <div
           role="status"
-          className="bg-card flex items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-sm"
+          className="bg-card flex flex-wrap items-center justify-between gap-2 rounded-xl border px-5 py-3 text-[14px]"
         >
           <span>{syncMessage}</span>
-          <Link href="/health" className="text-xs underline underline-offset-4">
+          <Link href="/health" className="text-[14px] font-medium underline underline-offset-4">
             View Provider Health
           </Link>
         </div>
@@ -234,34 +253,35 @@ export function DashboardClient({
       {/* Row 1: Primary Time-Series Chart + Hero Risk Gauge */}
       <section
         aria-label="Primary market chart and composite crash-risk gauge"
-        className="grid gap-4 lg:grid-cols-12"
+        className="grid items-start gap-6 lg:grid-cols-12"
       >
         <MarketTimeSeriesChart refreshSignal={chartRefresh} />
 
-        <div className="lg:col-span-4">
+        <div className="min-w-0 lg:col-span-4">
           <RiskHeroGauge
             risk={risk}
+            coreScore={calibration.currentCoreScore}
             newsOverlayEnabled={newsOverlayEnabled}
             onToggleNewsOverlay={(next) => void handleToggleOverlayPersist(next)}
           />
         </div>
       </section>
 
-      {/* Three Calibrated Headline Probability Cards (Phase 3) */}
+      {/* Three Calibrated Headline Probability Cards */}
       <ProbabilityCardsRow calibration={calibration} />
 
-      {/* Near-Term 1-3M Scenario Strip + Early Warning Lights (Phase 4) */}
+      {/* Near-Term 1-3M Scenario Strip + Early Warning Lights */}
       <NearTermStrip nearTerm={nearTerm} compact />
 
       {/* Row 2: What Changed Waterfall + 9 Risk Pillar Bars */}
       <section
         aria-label="Risk attribution waterfall and category pillar breakdown"
-        className="grid gap-4 lg:grid-cols-12"
+        className="grid items-start gap-6 lg:grid-cols-12"
       >
-        <div className="lg:col-span-6">
+        <div className="min-w-0 lg:col-span-6">
           <WhatChangedWaterfall risk={risk} />
         </div>
-        <div className="lg:col-span-6">
+        <div className="min-w-0 lg:col-span-6">
           <CategoryBarsCard
             categories={risk.current.categories}
             confluenceAdj={risk.current.confluenceAdj}
@@ -270,71 +290,88 @@ export function DashboardClient({
         </div>
       </section>
 
-      {/* Row 3: Top 5 Risk Contributors + Probabilities Preview & Watchlist */}
+      {/* Row 3: Top 5 Risk Contributors + Closest Historical Analogs & Watchlist */}
       <section
         aria-label="Top risk contributors, calibrated probabilities status, and watchlist"
-        className="grid gap-4 lg:grid-cols-12"
+        className="grid items-start gap-6 lg:grid-cols-12"
       >
-        <div className="lg:col-span-7">
+        <div className="min-w-0 lg:col-span-7">
           <TopContributorsCard indicators={risk.current.indicators} />
         </div>
 
-        <div className="flex flex-col gap-4 lg:col-span-5">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-span-5">
           <Card>
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="text-base">Closest Historical Analogs</CardTitle>
+            <CardHeader>
+              <div className="flex items-start justify-between gap-2">
+                <CardTitle>Closest Historical Analogs</CardTitle>
                 <Link
                   href="/history"
-                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
+                  className="text-muted-foreground hover:text-foreground shrink-0 text-[14px] underline underline-offset-4"
                 >
                   Open History &amp; Analogs
                 </Link>
               </div>
               <CardDescription>
-                Top {analogs.analogCount} separated expanding-window matches (min{" "}
-                {analogs.minSpacingTradingDays} trading days apart)
+                Top {analogs.analogCount} separated matches spaced at least{" "}
+                {analogs.minSpacingTradingDays} trading days apart
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-2 text-xs">
+            <CardContent className="divide-y">
               {analogs.topAnalogs.slice(0, 3).map((match) => (
                 <div
                   key={match.date}
-                  className="flex items-center justify-between border-b pb-1.5 last:border-b-0 last:pb-0"
+                  className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-3 first:pt-1 last:pb-1"
                 >
-                  <div>
-                    <span className="font-mono font-semibold">{match.date}</span>
-                    <span className="text-muted-foreground ml-2">
-                      ({match.similarityPct}% match)
-                    </span>
+                  <div className="min-w-0">
+                    <div className="text-[15px] font-semibold tabular-nums">
+                      {formatAsOf(match.date)}
+                    </div>
+                    <div className="text-muted-foreground text-[14px] tabular-nums">
+                      {formatPercent(match.similarityPct, { decimals: 1 })} similarity
+                    </div>
                   </div>
-                  <span className="font-mono tabular-nums">
-                    6M {match.forwardReturns["6M"] ?? "—"}% / DD -
-                    {match.forwardMaxDrawdowns["6M"] ?? "—"}%
-                  </span>
+                  <div className="text-right text-[14px] tabular-nums">
+                    <div className="font-medium">
+                      6M return{" "}
+                      {match.forwardReturns["6M"] !== null
+                        ? formatPercent(match.forwardReturns["6M"], { decimals: 1, signed: true })
+                        : "N/A"}
+                    </div>
+                    <div className="text-muted-foreground">
+                      Max drawdown{" "}
+                      {match.forwardMaxDrawdowns["6M"] !== null
+                        ? formatPercent(-Math.abs(match.forwardMaxDrawdowns["6M"]), {
+                            decimals: 1,
+                          })
+                        : "N/A"}
+                    </div>
+                  </div>
                 </div>
               ))}
             </CardContent>
           </Card>
 
           <Card>
-            <CardHeader className="pb-2">
-              <div className="flex items-center justify-between gap-2">
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <TrendingUp className="h-4 w-4 text-sky-500" aria-hidden="true" />
+            <CardHeader>
+              <div className="flex items-start justify-between gap-2">
+                <CardTitle className="flex items-center gap-2">
+                  <TrendingUp
+                    className="h-5 w-5 text-sky-600 dark:text-sky-400"
+                    aria-hidden="true"
+                  />
                   <span>Tracked Watchlist</span>
                 </CardTitle>
                 <Link
                   href="/settings"
-                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
+                  className="text-muted-foreground hover:text-foreground shrink-0 text-[14px] underline underline-offset-4"
                 >
                   Settings
                 </Link>
               </div>
             </CardHeader>
-            <CardContent className="flex flex-wrap gap-1.5">
+            <CardContent className="flex flex-wrap gap-2">
               {watchlistPreview.map((symbol) => (
-                <Badge key={symbol} variant="default" className="font-mono">
+                <Badge key={symbol} variant="default" className="font-mono text-[13px]">
                   {symbol}
                 </Badge>
               ))}
@@ -343,10 +380,10 @@ export function DashboardClient({
         </div>
       </section>
 
-      {/* Row 3B: Top 5 Market-Moving News Stories + Today's Daily Briefing (Phase 5) */}
+      {/* Row 3B: Top 5 News Stories + Today's Daily Briefing */}
       <section
         aria-label="Top market-moving news stories and daily briefing"
-        className="grid gap-4 lg:grid-cols-12"
+        className="grid items-start gap-6 lg:grid-cols-12"
       >
         <div className="min-w-0 lg:col-span-7">
           <TopNewsCard stories={news.stories} overlay={news.overlay} />
@@ -355,6 +392,8 @@ export function DashboardClient({
           <DailyBriefingCard
             briefing={news.briefing}
             timezone={timezone}
+            currentCompositeScore={risk.current.compositeScore}
+            currentOverlayPts={news.overlay.cappedOverlayPts}
             compact
             onBriefingUpdated={(b) => setNews((prev) => ({ ...prev, briefing: b }))}
           />
@@ -362,22 +401,22 @@ export function DashboardClient({
       </section>
 
       {/* Row 4: Key Market & Credit Pulse Grid */}
-      <section aria-label="Live market pulse indicators" className="space-y-3">
+      <section aria-label="Live market pulse indicators" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-base font-semibold">
-            <Activity className="h-4 w-4 text-sky-500" aria-hidden="true" />
+          <h2 className="flex items-center gap-2 text-[20px] leading-[1.25] font-semibold">
+            <Activity className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
             <span>Key Market, Credit &amp; Valuation Pulse</span>
           </h2>
           <Link
             href="/indicators"
-            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-xs underline underline-offset-4"
+            className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[14px] underline underline-offset-4"
           >
             <span>Explore all {tiles.length} indicators</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-start gap-6 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {pulseTiles.map((tile) => (
             <IndicatorTileCard key={tile.id} tile={tile} timezone={timezone} />
           ))}
@@ -386,59 +425,70 @@ export function DashboardClient({
 
       {/* Row 5: Secondary Status Row */}
       <section
-        aria-label="Data pipeline and upcoming modules"
-        className="grid gap-4 md:grid-cols-2"
+        aria-label="Data pipeline and upcoming events"
+        className="grid items-start gap-6 md:grid-cols-2"
       >
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <HeartPulse className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-                <span>Data Feeds &amp; Scheduler</span>
+                <HeartPulse
+                  className="h-5 w-5 text-emerald-600 dark:text-emerald-400"
+                  aria-hidden="true"
+                />
+                <span>Data Feeds &amp; Audit</span>
               </CardTitle>
-              <Link
-                href="/health"
-                className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
-              >
-                Open Health Monitor
-              </Link>
+              <div className="flex items-center gap-3 text-[14px]">
+                <Link
+                  href="/audit"
+                  className="text-muted-foreground hover:text-foreground underline underline-offset-4"
+                >
+                  Data Audit
+                </Link>
+                <Link
+                  href="/health"
+                  className="text-muted-foreground hover:text-foreground underline underline-offset-4"
+                >
+                  Provider Health
+                </Link>
+              </div>
             </div>
             <CardDescription>
-              Background scheduler refreshes market quotes every 3m during US market hours (1h
-              outside), FRED every 2h weekdays, and CBOE/Shiller daily.
+              Scheduler refreshes quotes every 3 minutes during US hours (1 hour outside), FRED
+              every 2 hours weekdays, and CBOE/Shiller daily.
             </CardDescription>
           </CardHeader>
         </Card>
 
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-start justify-between gap-2">
               <CardTitle className="flex items-center gap-2">
-                <Calendar className="h-4 w-4 text-sky-500" aria-hidden="true" />
+                <Calendar className="h-5 w-5 text-sky-600 dark:text-sky-400" aria-hidden="true" />
                 <span>Next 7 Days Events &amp; Alert Rules</span>
               </CardTitle>
-              <div className="flex items-center gap-2">
-                <Badge variant={initialActiveAlertCount > 0 ? "warning" : "success"}>
-                  <BellRing className="h-3 w-3" aria-hidden="true" />
-                  <span>
-                    {initialActiveAlertCount} active alert{initialActiveAlertCount === 1 ? "" : "s"}
-                  </span>
-                </Badge>
-                <Link
-                  href="/calendar"
-                  className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4"
-                >
-                  Open Calendar
-                </Link>
-              </div>
+              <Link
+                href="/calendar"
+                className="text-muted-foreground hover:text-foreground shrink-0 text-[14px] underline underline-offset-4"
+              >
+                Open Calendar
+              </Link>
+            </div>
+            <div className="pt-1">
+              <Badge variant={initialActiveAlertCount > 0 ? "warning" : "success"}>
+                <BellRing className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>
+                  {initialActiveAlertCount} active alert{initialActiveAlertCount === 1 ? "" : "s"}
+                </span>
+              </Badge>
             </div>
             <CardDescription>
               {initialNext7DaysEvents.length > 0
                 ? initialNext7DaysEvents
                     .slice(0, 3)
-                    .map((ev) => `${ev.eventDate}: ${ev.title}`)
+                    .map((ev) => `${formatAsOf(ev.eventDate)}: ${ev.title}`)
                     .join(" · ")
-                : "No major macro FOMC or tracked earnings scheduled in the next 7 days."}
+                : "No major macro FOMC releases or tracked earnings scheduled in the next 7 days."}
             </CardDescription>
           </CardHeader>
         </Card>

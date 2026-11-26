@@ -6,13 +6,14 @@ import { ExternalLink, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatAsOf, formatIndicatorValue, formatPercent } from "@/lib/format";
 
 const CHART_SERIES_OPTIONS = [
-  { id: "yahoo:^GSPC", label: "S&P 500", unit: "pts" },
+  { id: "yahoo:^GSPC", label: "S&P 500", unit: "index points" },
   { id: "yahoo:QQQ", label: "QQQ (Nasdaq-100)", unit: "USD" },
-  { id: "cboe:VIX", label: "CBOE VIX", unit: "pts" },
-  { id: "yahoo:^TNX", label: "10Y Yield", unit: "%" },
-  { id: "fred:BAMLH0A0HYM2", label: "HY Credit OAS", unit: "bps" },
+  { id: "cboe:VIX", label: "CBOE VIX", unit: "points" },
+  { id: "yahoo:^TNX", label: "10-Year Yield", unit: "%" },
+  { id: "fred:BAMLH0A0HYM2", label: "HY Credit Spread", unit: "bps" },
 ] as const;
 
 const RANGE_OPTIONS = ["1M", "6M", "1Y", "5Y", "MAX"] as const;
@@ -72,11 +73,11 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
 
     const chart = createChart(el, {
       width: el.clientWidth,
-      height: 290,
+      height: 300,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
-        textColor: isDark ? "#94a3b8" : "#475569",
-        fontFamily: "var(--font-fira-code), monospace",
+        textColor: isDark ? "#cbd5e1" : "#334155",
+        fontFamily: "var(--font-inter), ui-sans-serif, system-ui, sans-serif",
       },
       grid: {
         vertLines: { color: isDark ? "rgba(51, 65, 85, 0.35)" : "rgba(226, 232, 240, 0.8)" },
@@ -92,7 +93,7 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
     chartRef.current = chart;
 
     const series = chart.addSeries(AreaSeries, {
-      lineColor: "#38bdf8",
+      lineColor: "#0284c7",
       topColor: isDark ? "rgba(56, 189, 248, 0.28)" : "rgba(14, 165, 233, 0.22)",
       bottomColor: "rgba(56, 189, 248, 0.0)",
       lineWidth: 2,
@@ -130,28 +131,33 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
 
   return (
     <Card className="lg:col-span-8">
-      <CardHeader className="pb-3">
+      <CardHeader>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-2">
+            {/* Title alone on line 1, badge cleanly below */}
+            <CardTitle>{data?.series.name ?? "Market Time Series"}</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
-              <CardTitle>{data?.series.name ?? "Market Time Series"}</CardTitle>
               {data?.series.isDelayed ? <Badge variant="info">15m delayed</Badge> : null}
-            </div>
-            <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
               {lastPt ? (
-                <span className="font-mono tabular-nums">
-                  Latest: <strong className="text-foreground">{lastPt.value}</strong>{" "}
-                  {data?.series.unit} ({lastPt.time})
+                <Badge variant="outline">Data as of {formatAsOf(lastPt.time)}</Badge>
+              ) : null}
+            </div>
+            <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+              {lastPt ? (
+                <span>
+                  Latest:{" "}
+                  <strong className="text-foreground">
+                    {formatIndicatorValue(lastPt.value, data?.series.unit ?? "")}
+                  </strong>
                   {pctChange !== null ? (
                     <span
                       className={
                         pctChange >= 0
-                          ? "ml-2 text-emerald-600 dark:text-emerald-400"
-                          : "ml-2 text-red-600 dark:text-red-400"
+                          ? "ml-2 font-semibold text-emerald-700 dark:text-emerald-300"
+                          : "ml-2 font-semibold text-red-700 dark:text-red-300"
                       }
                     >
-                      {pctChange >= 0 ? "+" : ""}
-                      {pctChange.toFixed(2)}% ({range})
+                      {formatPercent(pctChange, { decimals: 2, signed: true })} ({range})
                     </span>
                   ) : null}
                 </span>
@@ -163,10 +169,10 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
                   href={data.series.sourceUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 underline underline-offset-2 hover:opacity-80"
+                  className="inline-flex items-center gap-1 underline underline-offset-4 hover:opacity-80"
                 >
                   <span>{data.series.sourceName}</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 </a>
               ) : null}
             </CardDescription>
@@ -180,7 +186,7 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
                 size="sm"
                 variant={range === r ? "default" : "outline"}
                 onClick={() => setRange(r)}
-                className="h-8 px-2.5 font-mono text-xs"
+                className="h-8 px-2.5 text-sm tabular-nums"
               >
                 {r}
               </Button>
@@ -196,7 +202,7 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
               size="sm"
               variant={selectedId === opt.id ? "secondary" : "ghost"}
               onClick={() => setSelectedId(opt.id)}
-              className="h-8 px-3 text-xs"
+              className="h-8 px-3 text-sm"
             >
               {opt.label}
             </Button>
@@ -206,14 +212,14 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
 
       <CardContent>
         {loading ? (
-          <div className="bg-muted/40 flex h-[290px] items-center justify-center rounded-lg border text-sm">
+          <div className="bg-muted/40 flex h-[300px] items-center justify-center rounded-lg border text-[15px]">
             <RefreshCw className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
             <span>Loading chart data...</span>
           </div>
         ) : !data || data.points.length === 0 ? (
-          <div className="bg-muted/30 text-muted-foreground flex h-[290px] flex-col items-center justify-center gap-2 rounded-lg border p-6 text-center text-sm">
+          <div className="bg-muted/30 text-muted-foreground flex h-[300px] flex-col items-center justify-center gap-2 rounded-lg border p-6 text-center text-[15px]">
             <p className="text-foreground font-medium">No stored bars for this series yet</p>
-            <p className="max-w-md text-xs">
+            <p className="max-w-md text-[14px]">
               {selectedId.startsWith("fred:")
                 ? "Add FRED_API_KEY in .env.local and sync to chart official Federal Reserve series."
                 : "Click Sync Live Data at the top of the page to populate market bars into SQLite."}
@@ -224,8 +230,7 @@ export function MarketTimeSeriesChart({ refreshSignal = 0 }: { refreshSignal?: n
             <div ref={containerRef} className="w-full" />
             <p className="sr-only">
               {data.series.name} chart over {range}: {data.points.length} observations from{" "}
-              {firstPt?.time} ({firstPt?.value} {data.series.unit}) to {lastPt?.time} (
-              {lastPt?.value} {data.series.unit}).
+              {firstPt?.time} ({firstPt?.value}) to {lastPt?.time} ({lastPt?.value}).
             </p>
           </div>
         )}

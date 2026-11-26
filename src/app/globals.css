@@ -3,8 +3,8 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: var(--font-fira-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-fira-code), ui-monospace, SFMono-Regular, monospace;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-mono-code), ui-monospace, SFMono-Regular, monospace;
 
   --color-background: var(--bg-canvas);
   --color-foreground: var(--fg-primary);
@@ -27,7 +27,14 @@
   --border-subtle: #e2e8f0;
   --accent-primary: #0f172a;
   --accent-primary-fg: #f8fafc;
-  --status-danger: #dc2626;
+  --status-danger: #b91c1c;
+  --semantic-red: #b91c1c;
+  --semantic-amber: #92400e;
+  --semantic-green: #047857;
+  --semantic-sky: #0369a1;
+  --semantic-orange: #c2410c;
+  --semantic-violet: #6d28d9;
+  --semantic-pink: #be185d;
   color-scheme: light;
 }
 
@@ -40,7 +47,14 @@
   --border-subtle: #1e293b;
   --accent-primary: #38bdf8;
   --accent-primary-fg: #060a13;
-  --status-danger: #ef4444;
+  --status-danger: #f87171;
+  --semantic-red: #fca5a5;
+  --semantic-amber: #fcd34d;
+  --semantic-green: #6ee7b7;
+  --semantic-sky: #7dd3fc;
+  --semantic-orange: #fdba74;
+  --semantic-violet: #d8b4fe;
+  --semantic-pink: #f9a8d4;
   color-scheme: dark;
 }
 
@@ -52,11 +66,37 @@ html,
 body {
   background-color: var(--bg-canvas);
   color: var(--fg-primary);
+  font-size: 15px;
+  line-height: 1.5;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+p {
+  line-height: 1.5;
+  text-wrap: pretty;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+.eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.prose-measure {
+  max-width: 70ch;
 }
 
 :focus-visible {

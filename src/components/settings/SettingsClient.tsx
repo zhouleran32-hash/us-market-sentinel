@@ -13,22 +13,26 @@ import {
   SlidersHorizontal,
   Upload,
 } from "lucide-react";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
+import { DetailsToggle } from "@/components/ui/DetailModeContext";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import type { AlertChannelSettings } from "@/config/alerts";
 import { RISK_CATEGORY_METAS, type RiskCategoryId } from "@/config/indicators";
 import type { NewsEngineSettings } from "@/config/news";
 import type { UserRiskProfile } from "@/config/opportunities";
-import type { ManualValuationInputs } from "@/lib/ingestion/store";
-import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import {
   BALANCED_WEIGHTS,
   WEIGHT_PRESETS,
   type CategoryWeights,
   type WeightPresetId,
 } from "@/config/risk-weights";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { formatNumber, formatPercent, formatRatio, formatScore } from "@/lib/format";
+import type { ManualValuationInputs } from "@/lib/ingestion/store";
+import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
+import { summarizeSettingsPage } from "@/lib/summary/page-summaries";
 
 export interface MaskedKeyStatusItem {
   envVar: string;
@@ -133,7 +137,7 @@ export function SettingsClient({
       setWeights(json.weights);
       setRisk(json.risk);
       setWeightMessage(
-        `${label ?? "Custom weights"} saved. Composite Risk Score is now ${json.risk.current.compositeScore.toFixed(2)} / 10 (${json.risk.current.band.name}).`
+        `${label ?? "Custom weights"} saved. Composite risk score is now ${formatScore(json.risk.current.compositeScore)} out of 10 (${json.risk.current.band.name}).`
       );
     } finally {
       setSavingWeights(false);
@@ -171,42 +175,49 @@ export function SettingsClient({
         const updatedRisk = (await riskRes.json()) as RiskDashboardPayload;
         setRisk(updatedRisk);
       }
-      setManualMessage("Manual Valuation & Fed Odds saved and risk score recomputed.");
+      setManualMessage("Manual valuation and policy inputs saved and risk score recomputed.");
     } finally {
       setSavingManual(false);
     }
   }
 
+  const pageSummary = summarizeSettingsPage({
+    totalWeight,
+    riskCapitalUsd: riskProfile.riskCapitalUsd,
+    optionsLevel: riskProfile.optionsPermissionLevel,
+  });
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Settings &amp; Model Controls</h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Adjust risk category weights (must total 100), edit manual valuation/policy inputs, and
-          inspect server-side API key status.
-        </p>
-      </div>
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Settings & Model Controls"
+        subtitle="Adjust risk pillar weights, update manual valuation and Federal Reserve notes, manage news rules, and verify server-side configuration."
+        todaySummary={pageSummary}
+      />
 
       {/* Category Weights Editor */}
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-sky-500" aria-hidden="true" />
-                <span>Category Weights Editor</span>
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <SlidersHorizontal
+                  className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300"
+                  aria-hidden="true"
+                />
+                <span>Risk Pillar Weights Editor</span>
               </CardTitle>
-              <CardDescription className="mt-1">
-                Live score:{" "}
-                <strong className="text-foreground font-mono tabular-nums">
-                  {risk.current.compositeScore.toFixed(2)} / 10
+              <CardDescription className="mt-1 text-sm">
+                Live composite risk:{" "}
+                <strong className="text-foreground tabular-nums">
+                  {formatScore(risk.current.compositeScore)} out of 10
                 </strong>{" "}
-                ({risk.current.band.name} Risk) · Changes persist locally in SQLite.
+                ({risk.current.band.name}) · Saved locally in SQLite.
               </CardDescription>
             </div>
 
-            <Badge variant={isValidSum ? "success" : "danger"}>
-              Total: {totalWeight.toFixed(1).replace(/\.0$/, "")} / 100
+            <Badge variant={isValidSum ? "success" : "danger"} className="tabular-nums">
+              Total weight: {formatPercent(totalWeight, { decimals: 1 })} (target 100%)
             </Badge>
           </div>
         </CardHeader>
@@ -238,16 +249,16 @@ export function SettingsClient({
             </Button>
           </div>
 
-          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {RISK_CATEGORY_METAS.map((meta) => {
               const val = weights[meta.id] ?? 0;
               return (
-                <div key={meta.id} className="bg-muted/30 space-y-2 rounded-xl border p-3.5">
-                  <div className="flex items-center justify-between gap-2">
+                <div key={meta.id} className="bg-muted/30 space-y-2.5 rounded-xl border p-4">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
                     <label htmlFor={`weight-${meta.id}`} className="text-sm font-medium">
                       {meta.label}
                     </label>
-                    <div className="flex items-center gap-1">
+                    <div className="flex items-center gap-1.5">
                       <Input
                         id={`weight-${meta.id}`}
                         aria-label={`${meta.label} weight percentage`}
@@ -257,9 +268,9 @@ export function SettingsClient({
                         step={1}
                         value={val}
                         onChange={(e) => updateWeight(meta.id, e.target.value)}
-                        className="h-8 w-20 text-right font-mono tabular-nums"
+                        className="h-9 w-20 text-right text-sm tabular-nums"
                       />
-                      <span className="text-muted-foreground text-xs">%</span>
+                      <span className="text-muted-foreground text-sm">%</span>
                     </div>
                   </div>
 
@@ -271,10 +282,10 @@ export function SettingsClient({
                     value={Math.min(50, val)}
                     onChange={(e) => updateWeight(meta.id, e.target.value)}
                     aria-label={`${meta.label} weight slider`}
-                    className="w-full accent-sky-500"
+                    className="accent-primary w-full"
                   />
 
-                  <p className="text-muted-foreground text-[11px] leading-snug">
+                  <p className="text-muted-foreground text-xs leading-relaxed">
                     {meta.description}
                   </p>
                 </div>
@@ -283,18 +294,19 @@ export function SettingsClient({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
-            <div className="text-xs">
+            <div className="text-sm">
               {weightMessage ? (
                 <span className="font-medium text-emerald-700 dark:text-emerald-300">
                   {weightMessage}
                 </span>
               ) : !isValidSum ? (
-                <span className="font-medium text-red-600 dark:text-red-400">
-                  Weights must total exactly 100 (currently {totalWeight.toFixed(1)}).
+                <span className="font-medium text-red-700 dark:text-red-300">
+                  Weights must total exactly 100% (currently{" "}
+                  {formatPercent(totalWeight, { decimals: 1 })}).
                 </span>
               ) : (
                 <span className="text-muted-foreground">
-                  Ready to save and recompute composite score.
+                  Ready to save and recompute composite risk score.
                 </span>
               )}
             </div>
@@ -305,27 +317,28 @@ export function SettingsClient({
               onClick={() => void applyWeights(weights)}
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{savingWeights ? "Saving & Scoring..." : "Save Custom Weights"}</span>
+              <span>{savingWeights ? "Saving & scoring..." : "Save custom weights"}</span>
             </Button>
           </div>
         </CardContent>
       </Card>
 
       {/* Manual Inputs & Masked API Keys */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        <Card id="manual-valuation">
           <CardHeader>
-            <CardTitle className="text-base">Manual Valuation &amp; Fed Policy Inputs</CardTitle>
-            <CardDescription>
-              Used when free data feeds do not publish forward estimates or Fed implied odds.
+            <CardTitle className="text-lg">Manual Valuation &amp; Federal Reserve Inputs</CardTitle>
+            <CardDescription className="text-sm leading-relaxed">
+              Enter your latest S&amp;P 500 forward P/E estimate each month so the equity risk
+              premium does not have to fall back to trailing SPY earnings.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSaveManual} className="space-y-3">
+            <form onSubmit={handleSaveManual} className="space-y-4 text-sm">
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="settings-forward-pe" className="mb-1 block text-xs font-medium">
-                    Forward P/E (Optional)
+                  <label htmlFor="settings-forward-pe" className="mb-1.5 block font-medium">
+                    Forward P/E ratio (optional)
                   </label>
                   <Input
                     id="settings-forward-pe"
@@ -333,33 +346,35 @@ export function SettingsClient({
                     step="0.1"
                     min="5"
                     max="80"
-                    placeholder="e.g. 22.1 (blank uses SPY P/E proxy)"
+                    placeholder="e.g. 22.1 (blank uses trailing SPY proxy)"
                     value={forwardPe}
                     onChange={(e) => setForwardPe(e.target.value)}
+                    className="tabular-nums"
                   />
                 </div>
                 <div>
-                  <label htmlFor="settings-forward-date" className="mb-1 block text-xs font-medium">
-                    As-Of Date
+                  <label htmlFor="settings-forward-date" className="mb-1.5 block font-medium">
+                    As-of date
                   </label>
                   <Input
                     id="settings-forward-date"
                     type="date"
                     value={forwardPeAsOf}
                     onChange={(e) => setForwardPeAsOf(e.target.value)}
+                    className="tabular-nums"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="settings-fed-odds" className="mb-1 block text-xs font-medium">
-                  Market-Implied Odds of Next Fed Move (Manual Note)
+                <label htmlFor="settings-fed-odds" className="mb-1.5 block font-medium">
+                  Market-implied odds of next Federal Reserve move (optional note)
                 </label>
                 <Input
                   id="settings-fed-odds"
                   type="text"
                   maxLength={240}
-                  placeholder="e.g. 68% hold / 32% -25bps cut at next FOMC (CME FedWatch)"
+                  placeholder="e.g. 68% hold / 32% −25 bps cut at next FOMC (CME FedWatch)"
                   value={fedOddsNote}
                   onChange={(e) => setFedOddsNote(e.target.value)}
                 />
@@ -368,10 +383,10 @@ export function SettingsClient({
               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                 <Button type="submit" disabled={savingManual}>
                   <Save className="h-4 w-4" aria-hidden="true" />
-                  <span>{savingManual ? "Saving..." : "Save Manual Inputs"}</span>
+                  <span>{savingManual ? "Saving..." : "Save manual inputs"}</span>
                 </Button>
                 {manualMessage ? (
-                  <span className="text-xs text-emerald-700 dark:text-emerald-300">
+                  <span className="font-medium text-emerald-700 dark:text-emerald-300">
                     {manualMessage}
                   </span>
                 ) : null}
@@ -382,37 +397,39 @@ export function SettingsClient({
 
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="h-4 w-4 text-amber-500" aria-hidden="true" />
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <KeyRound
+                className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+                aria-hidden="true"
+              />
               <span>Server API Keys &amp; Security Status</span>
             </CardTitle>
-            <CardDescription>
-              Keys are stored exclusively in server-side{" "}
-              <code className="bg-muted px-1">.env.local</code> and never transmitted to the
-              browser.
+            <CardDescription className="text-sm leading-relaxed">
+              Keys live only in server-side <code className="bg-muted px-1">.env.local</code> and
+              are never sent to your browser.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-xs">
+          <CardContent className="space-y-3 text-sm">
             {maskedKeyStatus.map((item) => (
               <div
                 key={item.envVar}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5"
               >
                 <div>
-                  <div className="font-mono font-medium">{item.envVar}</div>
-                  <div className="text-muted-foreground text-[11px]">
+                  <div className="font-mono text-xs font-semibold">{item.envVar}</div>
+                  <div className="text-muted-foreground text-xs">
                     {item.label} · {item.fallbackNote}
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {item.configured ? (
-                    <Badge variant="success">
-                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-                      <span>Configured (Masked)</span>
+                    <Badge variant="success" className="gap-1">
+                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Configured (masked)</span>
                     </Badge>
                   ) : (
-                    <Badge variant={item.requiredForCore ? "warning" : "info"}>
-                      <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+                    <Badge variant={item.requiredForCore ? "warning" : "info"} className="gap-1">
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>{item.statusLabel}</span>
                     </Badge>
                   )}
@@ -442,10 +459,10 @@ export function SettingsClient({
                 </div>
                 {keyTestResults[item.envVar] ? (
                   <div
-                    className={`w-full font-mono text-[11px] ${
+                    className={`w-full text-xs font-medium ${
                       keyTestResults[item.envVar]!.ok
-                        ? "text-emerald-600 dark:text-emerald-400"
-                        : "text-amber-600 dark:text-amber-400"
+                        ? "text-emerald-700 dark:text-emerald-300"
+                        : "text-amber-800 dark:text-amber-300"
                     }`}
                   >
                     Result: {keyTestResults[item.envVar]!.statusText}
@@ -454,9 +471,9 @@ export function SettingsClient({
               </div>
             ))}
 
-            <div className="border-t pt-2">
-              <div className="text-muted-foreground mb-1.5 text-[11px] font-medium">
-                Active Watchlist Symbols
+            <div className="border-t pt-3">
+              <div className="text-muted-foreground mb-2 text-xs font-medium">
+                Active watchlist ticker symbols
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {watchlistPreview.map((sym) => (
@@ -470,23 +487,23 @@ export function SettingsClient({
         </Card>
       </div>
 
-      {/* Phase 5: News Classifier, Source Toggles & Editable Source Weights */}
+      {/* News Classifier, Source Toggles & Editable Source Weights */}
       <Card data-testid="news-settings-card">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <SlidersHorizontal className="text-primary h-4 w-4" aria-hidden="true" />
-            <span>News Intelligence, AI Classifier &amp; Source Weights</span>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <SlidersHorizontal className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>News Intelligence, Classifier &amp; Source Weights</span>
           </CardTitle>
-          <CardDescription>
-            Choose Gemini or Anthropic (falls back automatically to keyword lexicon when
-            unconfigured), daily LLM batch call budget, source toggles, and credibility multipliers.
+          <CardDescription className="prose-measure text-sm leading-relaxed">
+            Configure preferred language model, daily batch call limit, active news feeds, and
+            source credibility multipliers.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4 text-xs">
+        <CardContent className="space-y-5 text-sm">
           <div className="grid gap-4 md:grid-cols-3">
             <div>
-              <label htmlFor="news-llm-provider" className="mb-1 block font-medium">
-                Preferred LLM Provider
+              <label htmlFor="news-llm-provider" className="mb-1.5 block font-medium">
+                Preferred language model
               </label>
               <select
                 id="news-llm-provider"
@@ -497,7 +514,7 @@ export function SettingsClient({
                     llmProvider: e.target.value === "anthropic" ? "anthropic" : "gemini",
                   }))
                 }
-                className="bg-background h-9 w-full rounded-md border px-2.5 text-xs"
+                className="bg-background h-10 w-full rounded-md border px-3 text-sm"
               >
                 <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
                 <option value="anthropic">Anthropic Claude (claude-3-5-haiku)</option>
@@ -505,8 +522,8 @@ export function SettingsClient({
             </div>
 
             <div>
-              <label htmlFor="news-daily-budget" className="mb-1 block font-medium">
-                Daily LLM Call Budget
+              <label htmlFor="news-daily-budget" className="mb-1.5 block font-medium">
+                Daily call budget
               </label>
               <Input
                 id="news-daily-budget"
@@ -520,12 +537,13 @@ export function SettingsClient({
                     dailyCallBudget: Math.max(0, Math.min(500, Number(e.target.value) || 0)),
                   }))
                 }
+                className="tabular-nums"
               />
             </div>
 
             <div className="flex items-end">
-              <label className="bg-muted/30 flex h-9 w-full cursor-pointer items-center justify-between rounded-md border px-3">
-                <span className="font-medium">Apply News Overlay (±0.75 cap)</span>
+              <label className="bg-muted/30 flex h-10 w-full cursor-pointer items-center justify-between rounded-md border px-3.5">
+                <span className="font-medium">Include news adjustment (±0.75 cap)</span>
                 <input
                   type="checkbox"
                   checked={newsSettings.overlayEnabled}
@@ -537,72 +555,83 @@ export function SettingsClient({
             </div>
           </div>
 
-          <div>
-            <div className="mb-1.5 font-medium">Enabled News Sources</div>
-            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
-              {(
-                [
-                  ["fed_rss", "Federal Reserve RSS"],
-                  ["bls_bea_rss", "BLS & BEA Official RSS"],
-                  ["sec_edgar", "SEC EDGAR 8-K"],
-                  ["google_news", "Google News Queries"],
-                  ["yahoo_rss", "Yahoo Finance Ticker RSS"],
-                  ["gdelt", "GDELT DOC API"],
-                  ["finnhub", "Finnhub News (Keyed)"],
-                ] as const
-              ).map(([key, label]) => (
-                <label
-                  key={key}
-                  className="bg-muted/25 flex cursor-pointer items-center justify-between rounded border px-2.5 py-1.5"
-                >
-                  <span>{label}</span>
-                  <input
-                    type="checkbox"
-                    checked={newsSettings.sourceToggles[key]}
-                    onChange={(e) =>
-                      setNewsSettings((prev) => ({
-                        ...prev,
-                        sourceToggles: { ...prev.sourceToggles, [key]: e.target.checked },
-                      }))
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <div className="mb-1.5 font-medium">Source Credibility Weights (0.0x – 3.0x)</div>
-            <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {Object.entries(newsSettings.sourceWeights).map(([src, weightVal]) => (
-                <div
-                  key={src}
-                  className="bg-muted/25 flex items-center justify-between gap-2 rounded border px-2.5 py-1.5"
-                >
-                  <span className="truncate font-medium">{src}</span>
-                  <Input
-                    type="number"
-                    step={0.05}
-                    min={0}
-                    max={3}
-                    value={weightVal}
-                    onChange={(e) => {
-                      const n = Number(e.target.value);
-                      if (!Number.isFinite(n)) return;
-                      setNewsSettings((prev) => ({
-                        ...prev,
-                        sourceWeights: {
-                          ...prev.sourceWeights,
-                          [src]: Math.max(0, Math.min(3, Math.round(n * 100) / 100)),
-                        },
-                      }));
-                    }}
-                    className="h-7 w-16 text-right font-mono text-xs"
-                  />
+          <DetailsToggle label="News source toggles and credibility weights">
+            <div className="space-y-5 pt-1">
+              <div>
+                <div className="mb-2 font-medium">Enabled news feeds</div>
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  {(
+                    [
+                      ["fed_rss", "Federal Reserve feeds"],
+                      ["bls_bea_rss", "BLS & BEA releases"],
+                      ["sec_edgar", "SEC EDGAR 8-K filings"],
+                      ["google_news", "Google News queries"],
+                      ["yahoo_rss", "Yahoo Finance ticker news"],
+                      ["gdelt", "GDELT global news API"],
+                      ["finnhub", "Finnhub news (key optional)"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <label
+                      key={key}
+                      className="bg-muted/25 flex cursor-pointer items-center justify-between rounded border px-3 py-2 text-sm"
+                    >
+                      <span>{label}</span>
+                      <input
+                        type="checkbox"
+                        checked={newsSettings.sourceToggles[key]}
+                        onChange={(e) =>
+                          setNewsSettings((prev) => ({
+                            ...prev,
+                            sourceToggles: {
+                              ...prev.sourceToggles,
+                              [key]: e.target.checked,
+                            },
+                          }))
+                        }
+                      />
+                    </label>
+                  ))}
                 </div>
-              ))}
+              </div>
+
+              <div>
+                <div className="mb-2 font-medium">
+                  Source credibility weights (0.0× to 3.0× multiplier)
+                </div>
+                <div className="grid gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+                  {Object.entries(newsSettings.sourceWeights).map(([src, weightVal]) => (
+                    <div
+                      key={src}
+                      className="bg-muted/25 flex items-center justify-between gap-2 rounded border px-3 py-2 text-xs"
+                    >
+                      <span className="truncate font-medium">
+                        {src} ({formatRatio(weightVal, { decimals: 2 })})
+                      </span>
+                      <Input
+                        type="number"
+                        step={0.05}
+                        min={0}
+                        max={3}
+                        value={weightVal}
+                        onChange={(e) => {
+                          const n = Number(e.target.value);
+                          if (!Number.isFinite(n)) return;
+                          setNewsSettings((prev) => ({
+                            ...prev,
+                            sourceWeights: {
+                              ...prev.sourceWeights,
+                              [src]: Math.max(0, Math.min(3, Math.round(n * 100) / 100)),
+                            },
+                          }));
+                        }}
+                        className="h-8 w-16 text-right text-sm tabular-nums"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
-          </div>
+          </DetailsToggle>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <Button
@@ -624,7 +653,7 @@ export function SettingsClient({
                   };
                   setNewsSettings(json.settings);
                   setRisk(json.risk);
-                  setNewsMessage("News settings & source weights saved.");
+                  setNewsMessage("News settings and source weights saved.");
                 } catch (err) {
                   setNewsMessage(err instanceof Error ? err.message : "Failed to save.");
                 } finally {
@@ -633,10 +662,12 @@ export function SettingsClient({
               }}
             >
               <Save className="h-4 w-4" aria-hidden="true" />
-              <span>{savingNews ? "Saving..." : "Save News Settings"}</span>
+              <span>{savingNews ? "Saving..." : "Save news settings"}</span>
             </Button>
             {newsMessage ? (
-              <span className="text-emerald-700 dark:text-emerald-300">{newsMessage}</span>
+              <span className="font-medium text-emerald-700 dark:text-emerald-300">
+                {newsMessage}
+              </span>
             ) : null}
           </div>
         </CardContent>
@@ -644,20 +675,22 @@ export function SettingsClient({
 
       <Card id="risk-profile-settings">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <ShieldCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-            <span>Portfolio Risk Profile, Options Tier & Watchlist</span>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <ShieldCheck
+              className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300"
+              aria-hidden="true"
+            />
+            <span>Portfolio Risk Profile, Options Tier &amp; Watchlist</span>
           </CardTitle>
-          <CardDescription className="text-xs">
-            Sizes stock/option positions cleanly against risk capital only (separate from
-            tuition/rent/emergency cash) and gates Level 2 options (cash-secured puts & credit
-            spreads).
+          <CardDescription className="prose-measure text-sm leading-relaxed">
+            Sizes stock and option trades strictly against your designated market risk capital and
+            gates Level 2 options (cash-secured puts and credit spreads).
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-4 text-xs">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Total Portfolio Size ($)</span>
+        <CardContent className="space-y-4 text-sm">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Total portfolio size (USD)</span>
               <Input
                 type="number"
                 min={100}
@@ -670,11 +703,11 @@ export function SettingsClient({
                     portfolioSizeUsd: Math.max(100, Number(e.target.value) || 0),
                   }))
                 }
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Market Risk Capital ($)</span>
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Market risk capital (USD)</span>
               <Input
                 type="number"
                 min={100}
@@ -687,11 +720,11 @@ export function SettingsClient({
                     riskCapitalUsd: Math.max(100, Number(e.target.value) || 0),
                   }))
                 }
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Max Loss / Trade (%)</span>
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Maximum loss per trade (%)</span>
               <Input
                 type="number"
                 min={0.1}
@@ -705,11 +738,11 @@ export function SettingsClient({
                     maxLossPerTradePct: Math.max(0.1, Math.min(10, Number(e.target.value) || 1)),
                   }))
                 }
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Hedge Budget Cap (%)</span>
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Annual hedge budget cap (%)</span>
               <Input
                 type="number"
                 min={0.25}
@@ -723,14 +756,14 @@ export function SettingsClient({
                     hedgeBudgetPct: Math.max(0.25, Math.min(10, Number(e.target.value) || 1.5)),
                   }))
                 }
-                className="font-mono"
+                className="tabular-nums"
               />
             </label>
           </div>
 
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-muted-foreground font-medium">
-              Protected Reserve Cash Note (tuition, rent, emergency fund excluded from risk capital)
+              Protected reserve cash note (excluded from market risk capital)
             </span>
             <Input
               aria-label="Reserved Cash Note"
@@ -741,9 +774,9 @@ export function SettingsClient({
             />
           </label>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Experience Level</span>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Experience level</span>
               <select
                 aria-label="Experience Level"
                 value={riskProfile.experienceLevel}
@@ -753,15 +786,15 @@ export function SettingsClient({
                     experienceLevel: e.target.value as UserRiskProfile["experienceLevel"],
                   }))
                 }
-                className="border-input bg-background h-10 w-full rounded-md border px-3 text-xs"
+                className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
               >
                 <option value="beginner">Beginner</option>
                 <option value="intermediate">Intermediate</option>
                 <option value="advanced">Advanced</option>
               </select>
             </label>
-            <label className="space-y-1">
-              <span className="text-muted-foreground font-medium">Options Permission Tier</span>
+            <label className="space-y-1.5">
+              <span className="text-muted-foreground font-medium">Options permission level</span>
               <select
                 aria-label="Options Permission Tier"
                 value={riskProfile.optionsPermissionLevel}
@@ -771,15 +804,17 @@ export function SettingsClient({
                     optionsPermissionLevel: Number(e.target.value) === 2 ? 2 : 1,
                   }))
                 }
-                className="border-input bg-background h-10 w-full rounded-md border px-3 text-xs"
+                className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
               >
                 <option value={1}>
                   Level 1 (Debit spreads, long options, protective puts, collars)
                 </option>
-                <option value={2}>Level 2 (Adds cash-secured puts & defined credit spreads)</option>
+                <option value={2}>
+                  Level 2 (Adds cash-secured puts &amp; defined credit spreads)
+                </option>
               </select>
             </label>
-            <label className="bg-muted/25 flex items-center gap-2 rounded-lg border px-3 py-2">
+            <label className="bg-muted/25 flex items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm">
               <input
                 type="checkbox"
                 checked={riskProfile.optionsLevel2Confirmed}
@@ -790,13 +825,13 @@ export function SettingsClient({
                   }))
                 }
               />
-              <span>Confirm cash-secured / credit-spread risk (Level 2 unlock)</span>
+              <span>Confirm cash-secured and credit-spread rules (Level 2 unlock)</span>
             </label>
           </div>
 
-          <label className="block space-y-1">
+          <label className="block space-y-1.5">
             <span className="text-muted-foreground font-medium">
-              Priority Screener Watchlist Tickers (comma-separated)
+              Priority screener watchlist tickers (comma-separated)
             </span>
             <Input
               aria-label="Opportunity Watchlist Tickers"
@@ -854,7 +889,7 @@ export function SettingsClient({
             {profileMessage ? (
               <span
                 data-testid="risk-profile-saved-msg"
-                className="text-emerald-700 dark:text-emerald-300"
+                className="font-medium text-emerald-700 dark:text-emerald-300"
               >
                 {profileMessage}
               </span>
@@ -863,24 +898,27 @@ export function SettingsClient({
         </CardContent>
       </Card>
 
-      {/* Phase 7: Backups, Data Retention, Export/Import & Hosting Comparison */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      {/* Backups, Data Retention, Export/Import & Hosting Comparison */}
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card id="backup-export-settings">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Database className="h-4 w-4 text-sky-500" aria-hidden="true" />
-              <span>SQLite Backups, Retention &amp; Data Export / Import</span>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Database
+                className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300"
+                aria-hidden="true"
+              />
+              <span>SQLite Backups, Retention &amp; Export</span>
             </CardTitle>
-            <CardDescription className="text-xs">
-              Automated nightly backup runs at 04:15 HKT. Export or restore settings, holdings,
-              calendar catalysts, and journal predictions cleanly (keys excluded).
+            <CardDescription className="text-sm leading-relaxed">
+              Nightly backup runs automatically at 04:15 Hong Kong Time. Export or restore settings,
+              holdings, calendar catalysts, and journal predictions (keys excluded).
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4 text-xs">
+          <CardContent className="space-y-4 text-sm">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="space-y-1">
+              <label className="space-y-1.5">
                 <span className="text-muted-foreground font-medium">
-                  Raw Cache Retention (Days)
+                  Raw cache retention (days)
                 </span>
                 <Input
                   type="number"
@@ -893,11 +931,11 @@ export function SettingsClient({
                       retentionDays: Number(e.target.value) || 180,
                     }))
                   }
-                  className="font-mono"
+                  className="tabular-nums"
                 />
               </label>
-              <label className="space-y-1">
-                <span className="text-muted-foreground font-medium">Nightly Backups to Keep</span>
+              <label className="space-y-1.5">
+                <span className="text-muted-foreground font-medium">Nightly backups to keep</span>
                 <Input
                   type="number"
                   min={3}
@@ -909,7 +947,7 @@ export function SettingsClient({
                       backupKeepCount: Number(e.target.value) || 14,
                     }))
                   }
-                  className="font-mono"
+                  className="tabular-nums"
                 />
               </label>
             </div>
@@ -942,7 +980,7 @@ export function SettingsClient({
                     if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
                     if (json.backups) setBackups(json.backups);
                     setBackupMessage(
-                      `Backup created (${json.result?.backupFile ?? "ok"}, ${Math.round((json.result?.sizeBytes ?? 0) / 1024)} KB) & retention policy saved.`
+                      `Backup created (${json.result?.backupFile ?? "ok"}, ${formatNumber(Math.round((json.result?.sizeBytes ?? 0) / 1024), { decimals: 0 })} KB) and retention policy saved.`
                     );
                   } catch (err) {
                     setBackupMessage(err instanceof Error ? err.message : "Backup failed");
@@ -952,7 +990,7 @@ export function SettingsClient({
                 }}
               >
                 <Database className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Run Backup Now</span>
+                <span>Run backup now</span>
               </Button>
               <a href="/api/admin/backup?export=json" download="crash-risk-export.json">
                 <Button type="button" size="sm" variant="secondary">
@@ -966,7 +1004,7 @@ export function SettingsClient({
                   <span>Export CSV</span>
                 </Button>
               </a>
-              <label className="border-input bg-background hover:bg-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium">
+              <label className="border-input bg-background hover:bg-muted inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-sm font-medium">
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Import JSON</span>
                 <input
@@ -1000,20 +1038,25 @@ export function SettingsClient({
             </div>
 
             {backupMessage ? (
-              <div className="text-emerald-700 dark:text-emerald-300">{backupMessage}</div>
+              <div className="font-medium text-emerald-700 dark:text-emerald-300">
+                {backupMessage}
+              </div>
             ) : null}
 
-            <div className="bg-muted/20 rounded-lg border p-2.5 text-[11px]">
-              <div className="font-semibold">Recent Snapshots ({backups.length})</div>
+            <div className="bg-muted/20 rounded-lg border p-3 text-xs">
+              <div className="text-foreground font-semibold">
+                Recent snapshots ({backups.length})
+              </div>
               {backups.length === 0 ? (
                 <div className="text-muted-foreground mt-1">
-                  No manual or nightly backups written yet. Click &ldquo;Run Backup Now&rdquo;.
+                  No manual or nightly backups written yet. Click &ldquo;Run backup now&rdquo;.
                 </div>
               ) : (
-                <ul className="text-muted-foreground mt-1 space-y-0.5 font-mono">
+                <ul className="text-muted-foreground mt-1.5 space-y-1 font-mono tabular-nums">
                   {backups.slice(0, 4).map((b) => (
                     <li key={b.filename}>
-                      {b.filename} ({Math.round(b.sizeBytes / 1024)} KB)
+                      {b.filename} ({formatNumber(Math.round(b.sizeBytes / 1024), { decimals: 0 })}{" "}
+                      KB)
                     </li>
                   ))}
                 </ul>
@@ -1024,51 +1067,55 @@ export function SettingsClient({
 
         <Card id="hosting-comparison">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Server className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Server
+                className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300"
+                aria-hidden="true"
+              />
               <span>Always-On Hosting Options &amp; Trade-Offs</span>
             </CardTitle>
-            <CardDescription className="text-xs">
-              Compare deployment choices for continuous background ingestion, SQLite persistence,
-              and scheduled Telegram/Email alerts.
+            <CardDescription className="text-sm leading-relaxed">
+              Deployment options for continuous ingestion, persistent SQLite storage, and automated
+              alerts.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2.5 text-xs">
-            <div className="bg-muted/25 rounded-lg border p-2.5">
-              <div className="flex items-center justify-between font-semibold">
-                <span>1. Railway (Recommended for this architecture)</span>
-                <Badge variant="success">Best Fit</Badge>
+          <CardContent className="space-y-3 text-sm">
+            <div className="bg-muted/25 rounded-lg border p-3.5">
+              <div className="flex items-center justify-between gap-2 font-semibold">
+                <span>1. Railway (Recommended)</span>
+                <Badge variant="success">Best fit</Badge>
               </div>
-              <p className="text-muted-foreground mt-1">
-                Free Plan ($1 credit, sleeps after ~5–10m idle, 0.5 GB volume);{" "}
-                <strong>Hobby $5/mo</strong> stays always-on with persistent SQLite volume
-                (~$0.15/GB/mo) so built-in <code className="bg-muted px-1">node-cron</code>{" "}
-                briefings and alerts run unmodified.
+              <p className="text-muted-foreground prose-measure mt-1.5 leading-relaxed">
+                Free tier sleeps after idle periods; <strong>Hobby \$5 per month</strong> stays
+                always-on with a persistent disk volume so built-in{" "}
+                <code className="bg-muted px-1">node-cron</code> briefings run unmodified.
               </p>
             </div>
-            <div className="bg-muted/25 rounded-lg border p-2.5">
-              <div className="flex items-center justify-between font-semibold">
-                <span>2. Render</span>
-                <Badge variant="outline">Alternative</Badge>
+            <DetailsToggle label="Alternative hosting options (Render and Vercel split)">
+              <div className="space-y-3 pt-1">
+                <div className="bg-muted/25 rounded-lg border p-3.5">
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>2. Render</span>
+                    <Badge variant="outline">Alternative</Badge>
+                  </div>
+                  <p className="text-muted-foreground mt-1.5 leading-relaxed">
+                    Free tier spins down when idle.{" "}
+                    <strong>Starter (\$7 per month plus disk)</strong> keeps Next.js and SQLite
+                    continuously live without code changes.
+                  </p>
+                </div>
+                <div className="bg-muted/25 rounded-lg border p-3.5">
+                  <div className="flex items-center justify-between gap-2 font-semibold">
+                    <span>3. Vercel Hobby plus external cron and database</span>
+                    <Badge variant="outline">Serverless split</Badge>
+                  </div>
+                  <p className="text-muted-foreground mt-1.5 leading-relaxed">
+                    Free serverless web hosting, but lacks persistent disk for SQLite or
+                    long-running <code className="bg-muted px-1">node-cron</code> schedules.
+                  </p>
+                </div>
               </div>
-              <p className="text-muted-foreground mt-1">
-                Free web tier spins down after 15m idle and free Postgres expires after 30 days.{" "}
-                <strong>Starter ($7/mo + $0.25/GB persistent disk)</strong> keeps Next.js &amp;
-                SQLite continuously live without code changes.
-              </p>
-            </div>
-            <div className="bg-muted/25 rounded-lg border p-2.5">
-              <div className="flex items-center justify-between font-semibold">
-                <span>3. Vercel Hobby + External Cron &amp; DB</span>
-                <Badge variant="outline">Serverless Split</Badge>
-              </div>
-              <p className="text-muted-foreground mt-1">
-                Vercel Hobby is free for personal use (100 GB transfer, 1M invocations), but has no
-                persistent disk for SQLite or long-lived{" "}
-                <code className="bg-muted px-1">node-cron</code>; requires migrating SQLite to
-                Turso/Postgres and using external cron triggers.
-              </p>
-            </div>
+            </DetailsToggle>
           </CardContent>
         </Card>
       </div>

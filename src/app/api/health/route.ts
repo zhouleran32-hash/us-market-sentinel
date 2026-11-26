@@ -19,5 +19,7 @@ export async function GET() {
     seriesPointCount: data.seriesPointCount,
     populatedSeriesCount: data.populatedSeriesCount,
     totalCatalogSeries: data.totalCatalogSeries,
+    freshnessByProvider: appMode.mode === "DEMO" ? [] : data.freshnessByProvider,
+    sanityReport: data.sanityReport,
   });
 }

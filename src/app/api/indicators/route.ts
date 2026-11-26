@@ -16,6 +16,7 @@ export async function GET() {
 
   const baseTiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
+    manualValuation,
   });
   const riskPayload = getRiskDashboardPayload();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);

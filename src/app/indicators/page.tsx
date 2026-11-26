@@ -19,6 +19,7 @@ export default async function IndicatorsPage() {
   const pointsMap = appMode.mode === "DEMO" ? buildDemoSeriesMap() : loadAllSeriesPointsMap();
   const baseTiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
+    manualValuation: manual,
   });
   const riskPayload = getRiskDashboardPayload();
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);

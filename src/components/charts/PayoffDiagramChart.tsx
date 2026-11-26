@@ -11,6 +11,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { formatCurrency, formatPercent } from "@/lib/format";
 import type { PayoffCurvePoint } from "@/lib/options/payoff";
 
 const subscribeNoop = () => () => {};
@@ -41,71 +42,86 @@ export function PayoffDiagramChart({
   return (
     <div className="w-full min-w-0">
       <div className="sr-only">
-        {symbol} payoff diagram around spot ${spotPrice.toFixed(2)}. Breakevens:{" "}
-        {breakevens.length > 0 ? breakevens.map((b) => `$${b.toFixed(2)}`).join(", ") : "none"}.
+        {symbol} payoff diagram around spot {formatCurrency(spotPrice, { decimals: 2 })}.
+        Breakevens:{" "}
+        {breakevens.length > 0
+          ? breakevens.map((b) => formatCurrency(b, { decimals: 2 })).join(", ")
+          : "none"}
+        .
       </div>
-      <div className="h-64 w-full min-w-0">
+      <div className="text-muted-foreground h-72 w-full min-w-0">
         {isMounted ? (
-          <ResponsiveContainer width="100%" height={256} minWidth={0}>
-            <LineChart data={curve} margin={{ top: 10, right: 16, left: 6, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+          <ResponsiveContainer width="100%" height={288} minWidth={0}>
+            <LineChart data={curve} margin={{ top: 14, right: 18, left: 10, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.22} />
               <XAxis
                 dataKey="underlyingPrice"
-                tickFormatter={(v) => `$${Number(v).toFixed(0)}`}
-                tick={{ fontSize: 11 }}
+                tickFormatter={(v) => formatCurrency(Number(v), { decimals: 0 })}
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                label={{
+                  value: `${symbol} price at expiration (USD)`,
+                  position: "insideBottom",
+                  offset: -12,
+                  fill: "currentColor",
+                  fontSize: 12,
+                }}
               />
               <YAxis
-                tickFormatter={(v) =>
-                  `${Number(v) < 0 ? "-" : ""}$${Math.abs(Number(v)).toLocaleString("en-US")}`
-                }
-                tick={{ fontSize: 11 }}
-                width={68}
+                tickFormatter={(v) => formatCurrency(Number(v), { decimals: 0, signed: true })}
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                width={74}
+                label={{
+                  value: "Profit / Loss (USD)",
+                  angle: -90,
+                  position: "insideLeft",
+                  style: { textAnchor: "middle", fill: "currentColor", fontSize: 12 },
+                }}
               />
               <Tooltip
                 formatter={(value, name) => {
                   const num = Number(value ?? 0);
-                  const label = name === "expiryPnlUsd" ? "At Expiry" : "Today (T+0 BS Model)";
-                  return [
-                    `${num >= 0 ? "+" : "-"}$${Math.abs(num).toLocaleString("en-US")}`,
-                    label,
-                  ];
+                  const label =
+                    name === "expiryPnlUsd" ? "At expiration" : "Today (Black-Scholes estimate)";
+                  return [formatCurrency(num, { decimals: 0, signed: true }), label];
                 }}
                 labelFormatter={(label, payload) => {
                   const row = payload?.[0]?.payload as PayoffCurvePoint | undefined;
-                  const move = row ? ` (${row.movePct >= 0 ? "+" : ""}${row.movePct}%)` : "";
-                  return `${symbol} @ $${Number(label).toFixed(2)}${move}`;
+                  const move = row
+                    ? ` (${formatPercent(row.movePct, { decimals: 1, signed: true })})`
+                    : "";
+                  return `${symbol} at ${formatCurrency(Number(label), { decimals: 2 })}${move}`;
                 }}
                 contentStyle={{
-                  backgroundColor: "rgba(15, 23, 42, 0.95)",
-                  borderColor: "rgba(148, 163, 184, 0.3)",
+                  backgroundColor: "var(--card)",
+                  borderColor: "var(--border)",
                   borderRadius: "8px",
-                  fontSize: "12px",
-                  color: "#f8fafc",
+                  fontSize: "13px",
+                  color: "var(--foreground)",
                 }}
               />
-              <ReferenceLine y={0} stroke="#94a3b8" strokeWidth={1.5} />
+              <ReferenceLine y={0} stroke="#64748b" strokeWidth={1.5} />
               <ReferenceLine
                 x={spotPrice}
-                stroke="#38bdf8"
+                stroke="#0284c7"
                 strokeDasharray="4 4"
                 label={{
                   value: "Spot",
                   position: "top",
-                  fill: "#38bdf8",
-                  fontSize: 10,
+                  fill: "#0284c7",
+                  fontSize: 11,
                 }}
               />
               {breakevens.slice(0, 2).map((be) => (
                 <ReferenceLine
                   key={be}
                   x={be}
-                  stroke="#f59e0b"
+                  stroke="#b45309"
                   strokeDasharray="2 3"
                   label={{
-                    value: `BE $${be.toFixed(0)}`,
+                    value: `BE ${formatCurrency(be, { decimals: 0 })}`,
                     position: "insideTopRight",
-                    fill: "#f59e0b",
-                    fontSize: 10,
+                    fill: "#b45309",
+                    fontSize: 11,
                   }}
                 />
               ))}
@@ -113,7 +129,7 @@ export function PayoffDiagramChart({
                 type="monotone"
                 dataKey="expiryPnlUsd"
                 name="expiryPnlUsd"
-                stroke="#10b981"
+                stroke="#047857"
                 strokeWidth={2.5}
                 dot={false}
               />
@@ -121,7 +137,7 @@ export function PayoffDiagramChart({
                 type="monotone"
                 dataKey="tZeroPnlUsd"
                 name="tZeroPnlUsd"
-                stroke="#818cf8"
+                stroke="#4f46e5"
                 strokeWidth={1.75}
                 strokeDasharray="5 4"
                 dot={false}
@@ -129,7 +145,7 @@ export function PayoffDiagramChart({
             </LineChart>
           </ResponsiveContainer>
         ) : (
-          <div className="bg-muted/20 text-muted-foreground flex h-full items-center justify-center rounded-lg border text-xs">
+          <div className="bg-muted/20 text-muted-foreground flex h-full items-center justify-center rounded-lg border text-sm">
             Rendering payoff curve...
           </div>
         )}

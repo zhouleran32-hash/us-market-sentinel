@@ -13,6 +13,7 @@ import {
   Newspaper,
   Settings,
   ShieldAlert,
+  ShieldCheck,
 } from "lucide-react";
 import type { NavItem } from "@/config/navigation";
 
@@ -48,6 +49,8 @@ export function NavIcon({
       return <ClipboardList className={className} aria-hidden="true" />;
     case "book-open":
       return <BookOpen className={className} aria-hidden="true" />;
+    case "shield-check":
+      return <ShieldCheck className={className} aria-hidden="true" />;
     case "settings":
       return <Settings className={className} aria-hidden="true" />;
     case "heart-pulse":

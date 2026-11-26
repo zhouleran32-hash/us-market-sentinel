@@ -17,6 +17,7 @@ export interface NavItem {
     | "bell"
     | "clipboard-list"
     | "book-open"
+    | "shield-check"
     | "settings"
     | "heart-pulse";
   phase: number;
@@ -122,6 +123,14 @@ export const NAV_ITEMS: NavItem[] = [
     summary: "Daily recorded forecasts, Brier score tracking, and personal prediction journal.",
   },
   {
+    href: "/audit",
+    label: "Data Audit",
+    group: "System",
+    iconName: "shield-check",
+    phase: 8,
+    summary: "Independent cross-source checks, Shiller CAPE nowcast audit, and sanity rules.",
+  },
+  {
     href: "/settings",
     label: "Settings",
     group: "System",
@@ -135,7 +144,7 @@ export const NAV_ITEMS: NavItem[] = [
     group: "System",
     iconName: "heart-pulse",
     phase: 1,
-    summary: "Data provider success/failure logs, circuit breakers, and LLM usage budget.",
+    summary: "Data provider success/failure logs, circuit breakers, sanity rules, and LLM budget.",
   },
 ];
 

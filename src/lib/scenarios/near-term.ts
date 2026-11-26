@@ -19,6 +19,87 @@ import {
   round2,
 } from "@/lib/scenarios/utils";
 
+const SIGNAL_METADATA: Record<
+  string,
+  { triggerShort: string; plainMeaning: string; progress: (v: number) => number }
+> = {
+  a_vix_calm: {
+    triggerShort: "trigger 16 or lower",
+    plainMeaning: "Calm volatility supports steady market gains.",
+    progress: (v) => clamp(((26 - v) / 10) * 100, 0, 100),
+  },
+  a_hy_tight: {
+    triggerShort: "trigger 330 bps or lower",
+    plainMeaning: "Tight corporate spreads signal healthy risk appetite.",
+    progress: (v) => clamp(((500 - v) / 170) * 100, 0, 100),
+  },
+  a_spx_above50: {
+    triggerShort: "trigger +1% above 50-DMA",
+    plainMeaning: "Index momentum remains positive above its 50-day average.",
+    progress: (v) => clamp(((v + 5) / 6) * 100, 0, 100),
+  },
+  b_vix_range: {
+    triggerShort: "trigger 15.5 to 22",
+    plainMeaning: "Moderate volatility points toward choppy sideways swings.",
+    progress: (v) => (v >= 15.5 && v <= 22 ? 85 : 40),
+  },
+  b_term_struct: {
+    triggerShort: "trigger 0.86 to 0.98",
+    plainMeaning: "Short-term fear remains below medium-term expectations.",
+    progress: (v) => clamp((v / 1.0) * 100, 0, 100),
+  },
+  b_near50: {
+    triggerShort: "within 3.5% of 50-DMA",
+    plainMeaning: "Index price hovers near its medium-term trend line.",
+    progress: (v) => clamp((1 - Math.abs(v) / 8) * 100, 0, 100),
+  },
+  c_vix_elevated: {
+    triggerShort: "trigger 19",
+    plainMeaning: "Volatility has moved above the 19 correction-warning level.",
+    progress: (v) => clamp(((v - 12) / (22 - 12)) * 100, 0, 100),
+  },
+  c_spx_below50: {
+    triggerShort: "trigger 0% (below 50-DMA)",
+    plainMeaning: "S&P 500 is below its 50-day average, showing fading momentum.",
+    progress: (v) => clamp(((-v + 2) / 5) * 100, 0, 100),
+  },
+  c_put_call: {
+    triggerShort: "trigger 0.82",
+    plainMeaning: "Options traders are buying heavier downside protection.",
+    progress: (v) => clamp(((v - 0.6) / (0.95 - 0.6)) * 100, 0, 100),
+  },
+  d_hy_widening: {
+    triggerShort: "trigger 375 bps",
+    plainMeaning: "Junk bond credit spreads widen when recession fear grows.",
+    progress: (v) => clamp(((v - 250) / (450 - 250)) * 100, 0, 100),
+  },
+  d_vix_backw: {
+    triggerShort: "trigger 0.98",
+    plainMeaning: "Short-term fear exceeds 3-month volatility, signaling acute stress.",
+    progress: (v) => clamp(((v - 0.8) / (1.04 - 0.8)) * 100, 0, 100),
+  },
+  d_spx_below200: {
+    triggerShort: "trigger 0% (below 200-DMA)",
+    plainMeaning: "Losing the 200-day average weakens long-term trend support.",
+    progress: (v) => clamp(((-v + 3) / 6) * 100, 0, 100),
+  },
+  e_hy_spike: {
+    triggerShort: "trigger +35 bps in 1 week",
+    plainMeaning: "Sudden weekly credit widening warns of forced deleveraging.",
+    progress: (v) => clamp((v / 75) * 100, 0, 100),
+  },
+  e_vix_crisis: {
+    triggerShort: "trigger 26",
+    plainMeaning: "Crisis-level volatility indicates disorderly equity hedging.",
+    progress: (v) => clamp(((v - 15) / (34 - 15)) * 100, 0, 100),
+  },
+  e_sahm_trigger: {
+    triggerShort: "trigger 0.35% (recession 0.50%)",
+    plainMeaning: "Rising unemployment relative to its 12-month low flags recession risk.",
+    progress: (v) => clamp((v / 0.5) * 100, 0, 100),
+  },
+};
+
 function makeSignal(
   id: string,
   label: string,
@@ -28,6 +109,7 @@ function makeSignal(
   thresholdLabel: string,
   evalStatus: (v: number) => EarlyWarningStatus
 ): EarlyWarningSignal {
+  const meta = SIGNAL_METADATA[id];
   if (value === null || !Number.isFinite(value)) {
     return {
       id,
@@ -35,6 +117,9 @@ function makeSignal(
       status: "not_seen",
       currentValueLabel: "N/A",
       thresholdLabel,
+      triggerShort: meta?.triggerShort,
+      plainMeaning: meta?.plainMeaning ?? thresholdLabel,
+      progressPct: 0,
       seriesId,
     };
   }
@@ -44,6 +129,9 @@ function makeSignal(
     status: evalStatus(value),
     currentValueLabel: formatVal(value),
     thresholdLabel,
+    triggerShort: meta?.triggerShort,
+    plainMeaning: meta?.plainMeaning ?? thresholdLabel,
+    progressPct: Math.round(meta ? meta.progress(value) : 50),
     seriesId,
   };
 }

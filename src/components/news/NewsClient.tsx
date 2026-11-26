@@ -3,8 +3,8 @@
 import * as React from "react";
 import {
   Activity,
-  ArrowDownRight,
-  ArrowUpRight,
+  ArrowDown,
+  ArrowUp,
   ExternalLink,
   Flame,
   Minus,
@@ -14,38 +14,55 @@ import {
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { DailyBriefingCard } from "@/components/news/DailyBriefingCard";
+import { DetailsToggle, InfoTooltip } from "@/components/ui/DetailModeContext";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { RISK_CATEGORY_METAS } from "@/config/indicators";
 import { EVENT_TYPE_LABELS, NEWS_EVENT_TYPES, type NewsEngineSettings } from "@/config/news";
+import {
+  formatAsOf,
+  formatCount,
+  formatNumber,
+  formatPercent,
+  formatScore,
+  formatScorePoints,
+} from "@/lib/format";
 import type { AppOperatingMode } from "@/lib/mode";
 import type { NewsDashboardPayload, ScoredNewsStoryView } from "@/lib/news/types";
+import { summarizeNewsPage } from "@/lib/summary/page-summaries";
 import { formatDisplayTime, type DisplayTimezone } from "@/lib/time/market-hours";
+
+const PILLAR_LABEL_MAP = new Map(RISK_CATEGORY_METAS.map((m) => [m.id as string, m.label]));
+
+function pillarLabel(id: string): string {
+  return PILLAR_LABEL_MAP.get(id) ?? id;
+}
 
 function DirectionChip({ direction }: { direction: number }) {
   if (direction < 0) {
     return (
       <Badge variant="danger" className="gap-1">
-        <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
-        <span>Risk Up ({direction})</span>
+        <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Higher risk</span>
       </Badge>
     );
   }
   if (direction > 0) {
     return (
       <Badge variant="success" className="gap-1">
-        <ArrowDownRight className="h-3 w-3" aria-hidden="true" />
-        <span>Risk Down (+{direction})</span>
+        <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>Lower risk</span>
       </Badge>
     );
   }
   return (
     <Badge variant="outline" className="text-muted-foreground gap-1">
-      <Minus className="h-3 w-3" aria-hidden="true" />
-      <span>Neutral (0)</span>
+      <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+      <span>Neutral</span>
     </Badge>
   );
 }
@@ -55,11 +72,13 @@ export function NewsClient({
   initialSettings,
   initialMode,
   timezone,
+  currentCompositeScore,
 }: {
   initialPayload: NewsDashboardPayload;
   initialSettings: NewsEngineSettings;
   initialMode: AppOperatingMode;
   timezone: DisplayTimezone;
+  currentCompositeScore?: number;
 }) {
   const [payload, setPayload] = React.useState<NewsDashboardPayload>(initialPayload);
   const [overlayEnabled, setOverlayEnabled] = React.useState<boolean>(
@@ -154,8 +173,8 @@ export function NewsClient({
       setPayload(json.news);
       setStatusNotice(
         json.settings.overlayEnabled
-          ? "News overlay enabled (capped within ±0.75)."
-          : "News overlay turned off — risk score reflects pure quantitative data only."
+          ? "News adjustment enabled (capped within ±0.75 points)."
+          : "News adjustment turned off — headline risk score reflects market indicators only."
       );
     } catch (err) {
       setStatusNotice(err instanceof Error ? err.message : "Failed to toggle overlay.");
@@ -167,130 +186,151 @@ export function NewsClient({
   const activeCategoryAdjustments = RISK_CATEGORY_METAS.filter(
     (m) => Math.abs(payload.overlay.categoryAdjustments[m.id] ?? 0) >= 0.01
   );
+  const escalatedCount = payload.narratives.filter((n) => n.isEscalated3Days).length;
+
+  const pageSummary = summarizeNewsPage({
+    overlayPts: payload.overlay.cappedOverlayPts,
+    storiesCount: payload.overlay.activeStoryCount,
+    escalatedCount,
+  });
+
+  const activeOverlayFormatted =
+    payload.overlay.cappedOverlayPts === 0
+      ? "+0.00"
+      : formatScore(payload.overlay.cappedOverlayPts, { decimals: 2, signed: true });
 
   return (
-    <div className="space-y-6">
-      {/* Page Title & Controls */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">News Intelligence</h1>
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="News Intelligence"
+        subtitle="Official Federal Reserve, BLS, BEA, and SEC releases plus wire stories scored for market impact with hard safety limits."
+        todaySummary={pageSummary}
+        badges={
+          <>
             <Badge variant={initialMode === "DEMO" ? "warning" : "success"}>
-              {initialMode === "DEMO" ? "DEMO DATA" : "LIVE FEED"}
+              {initialMode === "DEMO" ? "Demo data" : "Live feed"}
             </Badge>
-            <Badge variant="outline" className="text-xs">
-              {payload.overlay.classifierModeSummary}
-            </Badge>
+            <Badge variant="outline">{payload.overlay.classifierModeSummary}</Badge>
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={overlayEnabled}
+              disabled={toggling}
+              onClick={() => void handleToggleOverlay()}
+              data-testid="news-overlay-toggle"
+              className="bg-card hover:bg-muted inline-flex h-10 items-center gap-2 rounded-lg border px-3.5 text-sm font-medium transition-colors"
+            >
+              <ShieldAlert
+                className="h-4 w-4 text-amber-700 dark:text-amber-300"
+                aria-hidden="true"
+              />
+              <span>Include news: {overlayEnabled ? "On" : "Off"}</span>
+            </button>
+
+            <Button
+              type="button"
+              onClick={() => void handleSyncNews()}
+              disabled={syncing}
+              data-testid="sync-news-btn"
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>{syncing ? "Syncing news..." : "Sync news now"}</span>
+            </Button>
           </div>
-          <p className="text-muted-foreground mt-1 text-sm">
-            Official Fed/BLS/BEA/SEC feeds + news wires, clustered with corroboration weights,
-            prompt-injection guards, bounded overlay (±0.75 cap), and 7D vs 30D narrative Z-scores.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            role="switch"
-            aria-checked={overlayEnabled}
-            disabled={toggling}
-            onClick={() => void handleToggleOverlay()}
-            data-testid="news-overlay-toggle"
-            className="bg-card hover:bg-muted inline-flex h-10 items-center gap-2 rounded-lg border px-3 text-xs font-medium transition-colors"
-          >
-            <ShieldAlert className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <span>Overlay: {overlayEnabled ? "ON" : "OFF (Quant Only)"}</span>
-          </button>
-
-          <Button
-            type="button"
-            onClick={() => void handleSyncNews()}
-            disabled={syncing}
-            data-testid="sync-news-btn"
-          >
-            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>{syncing ? "Syncing News..." : "Sync News Now"}</span>
-          </Button>
-        </div>
-      </div>
+        }
+      />
 
       {statusNotice ? (
         <div
           role="status"
-          className="border-primary/40 bg-primary/10 rounded-lg border px-3.5 py-2 text-xs font-medium"
+          className="border-primary/40 bg-primary/10 text-foreground rounded-lg border px-4 py-2.5 text-sm font-medium"
         >
           {statusNotice}
         </div>
       ) : null}
 
-      {/* Top Row: Bounded Overlay Audit + Narrative Z-Score Tracker */}
-      <section className="grid gap-4 lg:grid-cols-12">
+      {/* Top Row: Bounded Overlay Audit + Narrative Surge Tracker */}
+      <section className="grid items-start gap-6 lg:grid-cols-12">
         <Card className="min-w-0 lg:col-span-5" data-testid="news-overlay-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <Activity className="text-primary h-4 w-4" aria-hidden="true" />
-              <span>Bounded News Overlay</span>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Activity className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Bounded News Adjustment</span>
             </CardTitle>
-            <CardDescription className="text-xs">
-              Hard safety limits: ±0.25 max/story · ±0.75 max composite · ±1.50 max/category
+            <CardDescription className="text-sm">
+              Capped at ±0.25 points per story, ±0.75 points total on the risk score, and ±1.50
+              points per pillar.
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-3 text-xs">
-            <div className="bg-muted/30 grid grid-cols-3 gap-2 rounded-lg border p-3 text-center font-mono tabular-nums">
+          <CardContent className="space-y-4 text-sm">
+            <div className="bg-muted/30 grid grid-cols-2 gap-3 rounded-lg border p-3.5 tabular-nums">
               <div>
-                <div className="text-muted-foreground text-[10px]">Active Overlay</div>
+                <div className="text-muted-foreground text-xs">Active news adjustment</div>
                 <div
                   data-testid="news-overlay-pts"
-                  className={`text-xl font-bold ${
+                  className={`mt-0.5 text-2xl font-bold ${
                     payload.overlay.cappedOverlayPts > 0
-                      ? "text-rose-400"
+                      ? "text-red-700 dark:text-red-300"
                       : payload.overlay.cappedOverlayPts < 0
-                        ? "text-emerald-400"
+                        ? "text-emerald-700 dark:text-emerald-300"
                         : "text-foreground"
                   }`}
                 >
-                  {payload.overlay.cappedOverlayPts >= 0 ? "+" : ""}
-                  {payload.overlay.cappedOverlayPts.toFixed(2)}
+                  {activeOverlayFormatted} points
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground text-[10px]">Uncapped Sum</div>
-                <div className="text-base font-semibold">
-                  {payload.overlay.rawOverlayPts >= 0 ? "+" : ""}
-                  {payload.overlay.rawOverlayPts.toFixed(2)}
+                <div className="text-muted-foreground text-xs">Uncapped story sum</div>
+                <div className="mt-0.5 text-2xl font-semibold">
+                  {formatScorePoints(payload.overlay.rawOverlayPts, { signed: true })}
                 </div>
-              </div>
-              <div>
-                <div className="text-muted-foreground text-[10px]">Stories Scored</div>
-                <div className="text-base font-semibold">{payload.overlay.activeStoryCount}</div>
               </div>
             </div>
 
+            <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span>
+                {formatCount(payload.overlay.activeStoryCount, "active story", "active stories")}{" "}
+                scored
+              </span>
+              <span>As of {formatDisplayTime(payload.overlay.asOfUtc, timezone)}</span>
+            </div>
+
             <div>
-              <div className="text-muted-foreground mb-1.5 text-[11px] font-medium">
-                Per-Category News Nudges (capped ±1.50 pts)
-              </div>
+              <div className="text-foreground mb-2 text-sm font-medium">Per-pillar news nudges</div>
               {activeCategoryAdjustments.length === 0 ? (
-                <div className="text-muted-foreground rounded border px-2.5 py-2 text-[11px]">
+                <div className="text-muted-foreground rounded-lg border px-3 py-2.5 text-sm">
                   {overlayEnabled
-                    ? "No material category nudges active."
-                    : "News overlay disabled — all category adjustments are 0.00."}
+                    ? "No material pillar nudges active."
+                    : "News adjustment disabled — all pillar nudges are 0.00 points."}
                 </div>
               ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {activeCategoryAdjustments.map((m) => {
-                    const v = payload.overlay.categoryAdjustments[m.id] ?? 0;
-                    return (
-                      <Badge
-                        key={m.id}
-                        variant={v > 0 ? "warning" : "info"}
-                        className="font-mono text-[11px] tabular-nums"
-                      >
-                        {m.label}: {v >= 0 ? "+" : ""}
-                        {v.toFixed(2)}
-                      </Badge>
-                    );
-                  })}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    {activeCategoryAdjustments.map((m) => {
+                      const v = payload.overlay.categoryAdjustments[m.id] ?? 0;
+                      return (
+                        <Badge
+                          key={m.id}
+                          variant={v > 0 ? "warning" : "info"}
+                          className="tabular-nums"
+                        >
+                          {m.label}: {formatScorePoints(v, { signed: true })}
+                        </Badge>
+                      );
+                    })}
+                  </div>
+                  <p className="text-muted-foreground text-xs leading-relaxed">
+                    Why pillar nudges differ from the active adjustment: individual pillars reflect
+                    un-capped theme pressure up to ±1.50 points each, while the headline composite
+                    adjustment is strictly capped at ±0.75 points across all stories.
+                  </p>
                 </div>
               )}
             </div>
@@ -298,58 +338,73 @@ export function NewsClient({
         </Card>
 
         <Card className="min-w-0 lg:col-span-7" data-testid="narrative-tracker-card">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <TrendingUp className="text-primary h-4 w-4" aria-hidden="true" />
-              <span>Narrative Tracker (7-Day vs 30-Day Z-Scores)</span>
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <TrendingUp className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Narrative Surge Tracker (7-Day vs 30-Day)</span>
             </CardTitle>
-            <CardDescription className="text-xs">
-              Tracks recurring story themes; sustaining z &gt; 2.0 for 3+ days automatically boosts
-              the matching risk pillar.
+            <CardDescription className="text-sm">
+              Compares past 7 days against the 30-day baseline; a surge z-score above 2.0 for 3
+              straight days adds a pillar bump.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-3">
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="text-muted-foreground border-b">
+              <table className="w-full text-left text-sm">
+                <thead className="text-muted-foreground border-b text-xs">
                   <tr>
-                    <th className="py-1.5 pr-2 font-medium">Theme</th>
-                    <th className="py-1.5 pr-2 text-right font-medium">7D/day</th>
-                    <th className="py-1.5 pr-2 text-right font-medium">30D/day</th>
-                    <th className="py-1.5 pr-2 text-right font-medium">Z-Score</th>
-                    <th className="py-1.5 text-right font-medium">Pillar Status</th>
+                    <th className="py-2 pr-3 font-medium">News theme</th>
+                    <th className="py-2 pr-3 text-right font-medium">7-day per day</th>
+                    <th className="py-2 pr-3 text-right font-medium">30-day per day</th>
+                    <th className="py-2 pr-3 text-right font-medium">
+                      <span className="inline-flex items-center justify-end gap-1">
+                        <span>Surge index (z)</span>
+                        <InfoTooltip
+                          ariaLabel="How the narrative surge index works"
+                          text="Measures 7-day story pace relative to the 30-day daily average. Low baseline chatter produces large positive values when several matching stories appear at once."
+                        />
+                      </span>
+                    </th>
+                    <th className="py-2 text-right font-medium">Pillar status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y font-mono tabular-nums">
+                <tbody className="divide-y tabular-nums">
                   {payload.narratives.slice(0, 7).map((n) => (
                     <tr key={n.eventType}>
-                      <td className="py-1.5 pr-2 font-sans font-medium">{n.label}</td>
-                      <td className="py-1.5 pr-2 text-right">{n.avg7dPerDay.toFixed(2)}</td>
-                      <td className="text-muted-foreground py-1.5 pr-2 text-right">
-                        {n.avg30dPerDay.toFixed(2)}
+                      <td className="py-2.5 pr-3 font-medium">{n.label}</td>
+                      <td className="py-2.5 pr-3 text-right">
+                        {formatNumber(n.avg7dPerDay, { decimals: 2 })}
+                      </td>
+                      <td className="text-muted-foreground py-2.5 pr-3 text-right">
+                        {formatNumber(n.avg30dPerDay, { decimals: 2 })}
                       </td>
                       <td
-                        className={`py-1.5 pr-2 text-right font-semibold ${
-                          n.zScore > 2 ? "text-amber-400" : ""
+                        className={`py-2.5 pr-3 text-right font-semibold ${
+                          n.zScore > 2 ? "text-amber-800 dark:text-amber-300" : ""
                         }`}
                       >
-                        {n.zScore.toFixed(2)}
+                        {formatNumber(n.zScore, { decimals: 2 })}
                       </td>
-                      <td className="py-1.5 text-right font-sans">
+                      <td className="py-2.5 text-right">
                         {n.isEscalated3Days ? (
-                          <Badge variant="danger" className="gap-1 px-1.5 py-0 text-[10px]">
-                            <Flame className="h-3 w-3" aria-hidden="true" />
-                            <span>
-                              Escalated ({n.consecutiveElevatedDays}d) +
-                              {n.categoryBoostPts.toFixed(2)} {n.mappedCategoryId}
+                          <div className="inline-flex flex-col items-end gap-1">
+                            <Badge variant="danger" className="gap-1">
+                              <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>
+                                Escalated ({formatCount(n.consecutiveElevatedDays, "day")}) ·{" "}
+                                {formatScorePoints(n.categoryBoostPts, { signed: true })}
+                              </span>
+                            </Badge>
+                            <span className="text-muted-foreground text-xs">
+                              {pillarLabel(n.mappedCategoryId)}
                             </span>
-                          </Badge>
+                          </div>
                         ) : n.isRising ? (
-                          <Badge variant="warning" className="px-1.5 py-0 text-[10px]">
-                            Rising ({n.consecutiveElevatedDays}d)
+                          <Badge variant="warning">
+                            Rising ({formatCount(n.consecutiveElevatedDays, "day")})
                           </Badge>
                         ) : (
-                          <span className="text-muted-foreground text-[11px]">Normal</span>
+                          <span className="text-muted-foreground text-xs">Normal pace</span>
                         )}
                       </td>
                     </tr>
@@ -362,14 +417,19 @@ export function NewsClient({
       </section>
 
       {/* Saved Daily Briefing */}
-      <DailyBriefingCard briefing={payload.briefing} timezone={timezone} />
+      <DailyBriefingCard
+        briefing={payload.briefing}
+        timezone={timezone}
+        currentCompositeScore={currentCompositeScore}
+        currentOverlayPts={payload.overlay.cappedOverlayPts}
+      />
 
       {/* Filters + Full Story Feed */}
       <section className="space-y-4">
-        <div className="bg-card grid gap-3 rounded-xl border p-3.5 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="bg-card grid gap-3 rounded-xl border p-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="relative lg:col-span-2">
             <Search
-              className="text-muted-foreground pointer-events-none absolute top-2.5 left-2.5 h-4 w-4"
+              className="text-muted-foreground pointer-events-none absolute top-2.5 left-3 h-4 w-4"
               aria-hidden="true"
             />
             <Input
@@ -377,7 +437,7 @@ export function NewsClient({
               placeholder="Search headline, snippet, source, ticker..."
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              className="pl-8 text-xs"
+              className="pl-9 text-sm"
             />
           </div>
 
@@ -385,9 +445,9 @@ export function NewsClient({
             aria-label="Filter by theme"
             value={themeFilter}
             onChange={(e) => setThemeFilter(e.target.value)}
-            className="bg-background rounded-md border px-2.5 py-2 text-xs"
+            className="bg-background rounded-md border px-3 py-2 text-sm"
           >
-            <option value="ALL">All Themes ({payload.stories.length})</option>
+            <option value="ALL">All themes ({payload.stories.length})</option>
             {NEWS_EVENT_TYPES.map((t) => (
               <option key={t} value={t}>
                 {EVENT_TYPE_LABELS[t]}
@@ -399,11 +459,11 @@ export function NewsClient({
             aria-label="Filter by direction"
             value={directionFilter}
             onChange={(e) => setDirectionFilter(e.target.value)}
-            className="bg-background rounded-md border px-2.5 py-2 text-xs"
+            className="bg-background rounded-md border px-3 py-2 text-sm"
           >
-            <option value="ALL">All Directions</option>
-            <option value="risk_up">Risk Up (Bearish)</option>
-            <option value="risk_down">Risk Down (Bullish)</option>
+            <option value="ALL">All risk directions</option>
+            <option value="risk_up">Higher risk</option>
+            <option value="risk_down">Lower risk</option>
             <option value="neutral">Neutral</option>
           </select>
 
@@ -412,9 +472,9 @@ export function NewsClient({
               aria-label="Filter by ticker"
               value={tickerFilter}
               onChange={(e) => setTickerFilter(e.target.value)}
-              className="bg-background w-1/2 rounded-md border px-2 py-2 text-xs"
+              className="bg-background w-1/2 rounded-md border px-2.5 py-2 text-sm"
             >
-              <option value="ALL">All Tickers</option>
+              <option value="ALL">All tickers</option>
               {allTickers.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -425,17 +485,17 @@ export function NewsClient({
               aria-label="Filter by date range"
               value={daysWindow}
               onChange={(e) => setDaysWindow(Number(e.target.value))}
-              className="bg-background w-1/2 rounded-md border px-2 py-2 text-xs"
+              className="bg-background w-1/2 rounded-md border px-2.5 py-2 text-sm"
             >
               <option value={1}>Last 24h</option>
-              <option value={3}>Last 3d</option>
-              <option value={7}>Last 7d</option>
-              <option value={30}>Last 30d</option>
+              <option value={3}>Last 3 days</option>
+              <option value={7}>Last 7 days</option>
+              <option value={30}>Last 30 days</option>
             </select>
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           {filteredStories.length === 0 ? (
             <Card>
               <CardContent className="text-muted-foreground p-6 text-center text-sm">
@@ -444,94 +504,100 @@ export function NewsClient({
             </Card>
           ) : (
             filteredStories.map((st) => (
-              <Card key={st.id} data-testid={`news-story-${st.id}`}>
-                <CardContent className="space-y-2.5 p-4 text-xs">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <DirectionChip direction={st.directionForEquities} />
-                      <Badge variant="info">{st.eventLabel}</Badge>
-                      <Badge variant="outline" className="font-mono text-[10px] tabular-nums">
-                        Sev {st.severity}/5
-                      </Badge>
-                      <Badge variant="outline" className="font-mono text-[10px] tabular-nums">
-                        Conf {Math.round(st.confidence * 100)}%
-                      </Badge>
-                      <Badge variant="outline" className="text-[10px]">
-                        Horizon: {st.timeHorizon}
-                      </Badge>
-                      <Badge variant="outline" className="text-[10px]">
-                        {st.corroborationCount} source{st.corroborationCount === 1 ? "" : "s"} (wt{" "}
-                        {st.sourceWeight.toFixed(2)}x)
-                      </Badge>
-                    </div>
-
-                    <div className="text-right font-mono tabular-nums">
-                      <span
-                        className={`rounded border px-2 py-0.5 text-xs font-semibold ${
-                          st.compositeContributionPts > 0
-                            ? "border-rose-500/40 bg-rose-500/10 text-rose-400"
-                            : st.compositeContributionPts < 0
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-400"
-                              : "text-muted-foreground"
-                        }`}
+              <Card key={st.id} data-testid={`news-story-${st.id}`} className="min-w-0">
+                <CardContent className="space-y-3 p-5 text-sm">
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                    <div className="min-w-0">
+                      <a
+                        href={st.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-foreground hover:text-primary inline-flex max-w-full flex-wrap items-center gap-1.5 text-base font-semibold break-words hover:underline"
                       >
-                        How this moved score: {st.compositeContributionPts >= 0 ? "+" : ""}
-                        {st.compositeContributionPts.toFixed(3)} pts
-                      </span>
+                        <Newspaper className="h-4 w-4 shrink-0 opacity-75" aria-hidden="true" />
+                        <span className="break-words">{st.headline}</span>
+                        <ExternalLink
+                          className="h-3.5 w-3.5 shrink-0 opacity-60"
+                          aria-hidden="true"
+                        />
+                      </a>
+                      <div className="text-muted-foreground mt-1 text-xs">
+                        {st.sourceName} · Data as of{" "}
+                        {formatDisplayTime(st.publishedAtUtc, timezone)}
+                        {st.corroborationCount > 1
+                          ? ` · Also covered by ${st.corroboratingSources
+                              .map((c) => c.sourceName)
+                              .filter((n) => n !== st.sourceName)
+                              .join(", ")}`
+                          : ""}
+                      </div>
                     </div>
-                  </div>
 
-                  <div>
-                    <a
-                      href={st.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-foreground hover:text-primary inline-flex max-w-full flex-wrap items-center gap-1.5 text-sm font-semibold break-words hover:underline"
+                    <span
+                      className={`shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold tabular-nums ${
+                        st.compositeContributionPts > 0
+                          ? "border-red-600/35 bg-red-500/10 text-red-700 dark:text-red-300"
+                          : st.compositeContributionPts < 0
+                            ? "border-emerald-600/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                            : "text-muted-foreground"
+                      }`}
                     >
-                      <Newspaper className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
-                      <span className="break-words">{st.headline}</span>
-                      <ExternalLink
-                        className="h-3.5 w-3.5 shrink-0 opacity-60"
-                        aria-hidden="true"
-                      />
-                    </a>
-                    <div className="text-muted-foreground mt-0.5 font-mono text-[11px] break-words">
-                      {st.sourceName} · {formatDisplayTime(st.publishedAtUtc, timezone, true)}
-                      {st.corroborationCount > 1
-                        ? ` · Also covered by: ${st.corroboratingSources
-                            .map((c) => c.sourceName)
-                            .filter((n) => n !== st.sourceName)
-                            .join(", ")}`
-                        : ""}
-                    </div>
+                      How this moved score:{" "}
+                      {st.compositeContributionPts === 0
+                        ? "0.000"
+                        : formatNumber(st.compositeContributionPts, {
+                            decimals: 3,
+                            signed: true,
+                          })}{" "}
+                      points
+                    </span>
                   </div>
 
-                  <p className="text-muted-foreground leading-relaxed">{st.snippet}</p>
-                  <p className="text-foreground bg-muted/25 rounded border px-2.5 py-1.5 font-medium">
-                    Why it matters: {st.oneSentenceWhy}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    {st.categoriesTouched.map((c) => (
-                      <Badge key={c} variant="outline" className="text-[10px] capitalize">
-                        Pillar: {c}
-                      </Badge>
-                    ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DirectionChip direction={st.directionForEquities} />
+                    <Badge variant="info">{st.eventLabel}</Badge>
                     {st.affectedTickers.map((t) => (
-                      <Badge key={t} variant="default" className="font-mono text-[10px]">
+                      <Badge key={t} variant="outline" className="font-mono">
                         {t}
                       </Badge>
                     ))}
-                    {st.keyNumbers.map((kn, i) => (
-                      <Badge
-                        key={`${kn.value}-${i}`}
-                        variant="outline"
-                        className="font-mono text-[10px]"
-                      >
-                        {kn.value} {kn.unit !== "num" ? kn.unit : ""}
-                      </Badge>
-                    ))}
                   </div>
+
+                  <p className="text-muted-foreground prose-measure leading-relaxed text-pretty">
+                    {st.snippet}
+                  </p>
+                  <p className="text-foreground bg-muted/25 rounded-lg border px-3 py-2 leading-relaxed font-medium">
+                    Why it matters: {st.oneSentenceWhy}
+                  </p>
+
+                  <DetailsToggle label="Story scoring breakdown">
+                    <div className="bg-muted/20 flex flex-wrap items-center gap-2 rounded-lg border p-3 text-xs">
+                      <Badge variant="outline" className="tabular-nums">
+                        Severity {st.severity} of 5
+                      </Badge>
+                      <Badge variant="outline" className="tabular-nums">
+                        Confidence {formatPercent(st.confidence * 100, { decimals: 0 })}
+                      </Badge>
+                      <Badge variant="outline">Time horizon: {st.timeHorizon}</Badge>
+                      <Badge variant="outline" className="tabular-nums">
+                        {formatCount(st.corroborationCount, "source")} (source weight{" "}
+                        {formatNumber(st.sourceWeight, { decimals: 2 })}×)
+                      </Badge>
+                      {st.categoriesTouched.map((c) => (
+                        <Badge key={c} variant="outline">
+                          Pillar: {pillarLabel(c)}
+                        </Badge>
+                      ))}
+                      {st.keyNumbers.map((kn, i) => (
+                        <Badge key={`${kn.value}-${i}`} variant="outline" className="tabular-nums">
+                          {kn.value} {kn.unit !== "num" ? kn.unit : ""}
+                        </Badge>
+                      ))}
+                      <span className="text-muted-foreground">
+                        Stored date: {formatAsOf(st.publishedAtUtc.slice(0, 10))}
+                      </span>
+                    </div>
+                  </DetailsToggle>
                 </CardContent>
               </Card>
             ))

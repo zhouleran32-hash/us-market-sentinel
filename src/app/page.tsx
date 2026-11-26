@@ -3,7 +3,11 @@ import { ShellPageWrapper } from "@/components/layout/ShellPageWrapper";
 import { loadAlertsDashboardPayload } from "@/lib/alerts/engine";
 import { loadCalendarDashboardPayload } from "@/lib/calendar/events";
 import { buildDemoSeriesMap } from "@/lib/ingestion/demo-data";
-import { buildIndicatorTilesFromSeriesMap, loadAllSeriesPointsMap } from "@/lib/ingestion/store";
+import {
+  buildIndicatorTilesFromSeriesMap,
+  getManualValuationInputs,
+  loadAllSeriesPointsMap,
+} from "@/lib/ingestion/store";
 import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
 import { getNewsSettings, loadNewsDashboardPayload } from "@/lib/news/pipeline";
 import { getUiPreferences } from "@/lib/preferences";
@@ -19,10 +23,12 @@ export default async function DashboardPage() {
     Promise.resolve(loadDemoSnapshot()),
   ]);
   const appMode = getAppMode();
+  const manualValuation = getManualValuationInputs();
 
   const pointsMap = appMode.mode === "DEMO" ? buildDemoSeriesMap() : loadAllSeriesPointsMap();
   const baseTiles = buildIndicatorTilesFromSeriesMap(pointsMap, {
     hasFredKey: appMode.mode === "DEMO" ? true : appMode.hasFredKey,
+    manualValuation,
   });
   const riskPayload = getRiskDashboardPayload();
   const phase3Bundle = getPhase3CachedBundle();

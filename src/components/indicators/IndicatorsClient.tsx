@@ -1,8 +1,10 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { RefreshCw, Save, Search } from "lucide-react";
 import { IndicatorTileCard } from "@/components/indicators/IndicatorTileCard";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { RISK_CATEGORIES } from "@/config/series-catalog";
 import type { IndicatorTileView, ManualValuationInputs } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
+import { summarizeIndicatorsPage } from "@/lib/summary/page-summaries";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface IndicatorsClientProps {
@@ -107,6 +110,10 @@ export function IndicatorsClient({
   const freshCount = tiles.filter((t) => t.value !== null && !t.isStale).length;
   const keyMissingCount = tiles.filter((t) => t.status === "key_missing").length;
   const naOrStaleCount = tiles.filter((t) => t.value === null || t.isStale).length;
+  const highestRiskTile = [...tiles]
+    .filter((t) => t.risk?.rawRisk01 !== null && t.risk?.rawRisk01 !== undefined)
+    .sort((a, b) => (b.risk?.rawRisk01 ?? 0) - (a.risk?.rawRisk01 ?? 0))[0];
+  const peTile = tiles.find((t) => t.seriesId === "yahoo:SPY_TRAILING_PE");
 
   const filtered = tiles.filter((tile) => {
     if (selectedCategory !== "All" && tile.category !== selectedCategory) return false;
@@ -123,53 +130,83 @@ export function IndicatorsClient({
     return true;
   });
 
+  const todaySummary = summarizeIndicatorsPage({
+    total: tiles.length,
+    fresh: freshCount,
+    stale: naOrStaleCount,
+    highestRiskLabel: highestRiskTile?.label,
+  });
+
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-semibold tracking-tight">Indicators</h1>
-          <p className="text-muted-foreground text-sm">
-            Every series tracked across the 9 risk categories, showing explicit units, deltas,
-            sparklines, and source links.
-          </p>
-        </div>
-        {mode !== "DEMO" ? (
-          <Button type="button" onClick={handleSyncAll} disabled={syncing}>
-            <RefreshCw className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`} aria-hidden="true" />
-            <span>{syncing ? "Syncing..." : "Sync All Data"}</span>
-          </Button>
-        ) : null}
-      </div>
+      <PageHeaderSummary
+        title="Indicators"
+        subtitle="Every tracked macro, credit, valuation, liquidity, and volatility series with explicit units and verified sources."
+        badges={
+          <>
+            <Badge variant="default">Total indicators: {tiles.length}</Badge>
+            <Badge variant="success">Fresh: {freshCount}</Badge>
+            <Badge variant="warning">Stale or missing: {naOrStaleCount}</Badge>
+            {keyMissingCount > 0 ? (
+              <Badge variant="warning">Awaiting FRED API key: {keyMissingCount}</Badge>
+            ) : null}
+          </>
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/audit"
+              className="hover:bg-muted inline-flex h-10 items-center rounded-lg border px-3.5 text-[14px] font-medium transition-colors"
+            >
+              Data Audit
+            </Link>
+            {mode !== "DEMO" ? (
+              <Button type="button" onClick={() => void handleSyncAll()} disabled={syncing}>
+                <RefreshCw
+                  className={`h-4 w-4 ${syncing ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                <span>{syncing ? "Syncing..." : "Sync All Data"}</span>
+              </Button>
+            ) : null}
+          </div>
+        }
+        todaySummary={todaySummary}
+      />
 
       {syncBanner ? (
-        <div role="status" className="bg-card rounded-lg border px-4 py-2.5 text-sm">
+        <div role="status" className="bg-card rounded-xl border px-5 py-3 text-[14px]">
           {syncBanner}
         </div>
       ) : null}
 
-      {/* Summary Badges */}
-      <div className="flex flex-wrap gap-2">
-        <Badge variant="default">Total Indicators: {tiles.length}</Badge>
-        <Badge variant="success">Fresh: {freshCount}</Badge>
-        <Badge variant="warning">Stale / N/A: {naOrStaleCount}</Badge>
-        {keyMissingCount > 0 ? (
-          <Badge variant="warning">Awaiting FRED_API_KEY: {keyMissingCount}</Badge>
-        ) : null}
-      </div>
-
-      {/* Manual Forward P/E Input (SPEC.md 2.3) */}
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm">Manual Valuation Inputs (SPEC 2.3)</CardTitle>
+      {/* Manual Forward P/E Input + Monthly Reminder */}
+      <Card id="valuation-inputs">
+        <CardHeader>
+          <CardTitle>Manual Forward P/E Input</CardTitle>
           <CardDescription>
-            No reliable free API publishes index-level S&amp;P 500 Forward P/E. Enter your reading
-            and date to compute the live Equity Risk Premium.
+            No reliable free API publishes index-level S&amp;P 500 Forward P/E. When left blank, the
+            dashboard falls back to a SPY trailing P/E proxy.
           </CardDescription>
+          {peTile?.auditMeta?.usingProxy ? (
+            <div className="pt-1">
+              <Badge variant="warning">Proxy: trailing P/E currently in use</Badge>
+            </div>
+          ) : null}
         </CardHeader>
-        <CardContent>
-          <form onSubmit={handleSaveForwardPe} className="flex flex-wrap items-end gap-3">
-            <div className="w-40 space-y-1">
-              <label htmlFor="forward-pe" className="block text-xs font-medium">
+        <CardContent className="space-y-4">
+          {peTile?.auditMeta?.needsMonthlyReminder && peTile.auditMeta.reminderText ? (
+            <div className="rounded-xl border border-amber-600/35 bg-amber-500/10 px-4 py-3 text-[14px] leading-[1.5] text-amber-900 dark:text-amber-200">
+              {peTile.auditMeta.reminderText}
+            </div>
+          ) : null}
+
+          <form
+            onSubmit={(e) => void handleSaveForwardPe(e)}
+            className="flex flex-wrap items-end gap-4"
+          >
+            <div className="w-48 space-y-1.5">
+              <label htmlFor="forward-pe" className="block text-[14px] font-medium">
                 S&amp;P 500 Forward P/E
               </label>
               <Input
@@ -178,29 +215,33 @@ export function IndicatorsClient({
                 step="0.1"
                 min="5"
                 max="80"
-                placeholder="e.g. 21.5"
+                placeholder="21.5"
                 value={forwardPe}
                 onChange={(e) => setForwardPe(e.target.value)}
-                className="h-9 font-mono"
+                className="h-10 text-[15px] tabular-nums"
               />
             </div>
-            <div className="w-44 space-y-1">
-              <label htmlFor="forward-pe-date" className="block text-xs font-medium">
-                As-of Date
+            <div className="w-48 space-y-1.5">
+              <label htmlFor="forward-pe-date" className="block text-[14px] font-medium">
+                Observation date
               </label>
               <Input
                 id="forward-pe-date"
                 type="date"
                 value={forwardPeAsOf}
                 onChange={(e) => setForwardPeAsOf(e.target.value)}
-                className="h-9 font-mono"
+                className="h-10 text-[15px] tabular-nums"
               />
             </div>
-            <Button type="submit" size="sm" disabled={savingPe || mode === "DEMO"}>
-              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+            <Button type="submit" disabled={savingPe || mode === "DEMO"}>
+              <Save className="h-4 w-4" aria-hidden="true" />
               <span>{savingPe ? "Saving..." : "Save & Update ERP"}</span>
             </Button>
-            {peMessage ? <span className="text-xs text-emerald-500">{peMessage}</span> : null}
+            {peMessage ? (
+              <span className="text-[14px] font-medium text-emerald-700 dark:text-emerald-300">
+                {peMessage}
+              </span>
+            ) : null}
           </form>
         </CardContent>
       </Card>
@@ -219,11 +260,11 @@ export function IndicatorsClient({
               aria-label="Search indicators"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="h-10 pl-9"
+              className="h-10 pl-9 text-[15px]"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Status filter">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Status filter">
             {(
               [
                 ["all", "All"],
@@ -244,7 +285,7 @@ export function IndicatorsClient({
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Category filter">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Category filter">
           {["All", ...RISK_CATEGORIES].map((cat) => (
             <Button
               key={cat}
@@ -252,7 +293,6 @@ export function IndicatorsClient({
               size="sm"
               variant={selectedCategory === cat ? "secondary" : "ghost"}
               onClick={() => setSelectedCategory(cat)}
-              className="h-8 text-xs"
             >
               {cat}
             </Button>
@@ -263,12 +303,12 @@ export function IndicatorsClient({
       {/* Indicator Tiles Grid */}
       {filtered.length === 0 ? (
         <Card>
-          <CardContent className="text-muted-foreground py-8 text-center text-sm">
+          <CardContent className="text-muted-foreground py-8 text-center text-[15px]">
             No indicators match the active search or filter.
           </CardContent>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid items-start gap-6 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((tile) => (
             <IndicatorTileCard key={tile.id} tile={tile} timezone={timezone} />
           ))}

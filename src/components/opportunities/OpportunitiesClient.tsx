@@ -13,12 +13,23 @@ import {
   ShieldCheck,
   TrendingUp,
 } from "lucide-react";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { PayoffLabPanel, type PayoffLabPreset } from "@/components/opportunities/PayoffLabPanel";
+import { DetailsToggle } from "@/components/ui/DetailModeContext";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  formatAsOf,
+  formatCurrency,
+  formatNumber,
+  formatPercent,
+  formatRatio,
+  formatScore,
+} from "@/lib/format";
 import type { OpportunitiesDashboardPayload } from "@/lib/opportunities/store";
 import type { OptionIdeaCard } from "@/lib/options/templates";
+import { summarizeOpportunitiesPage } from "@/lib/summary/page-summaries";
 import { formatDisplayTime, type DisplayTimezone } from "@/lib/time/market-hours";
 
 type OpportunitiesTab = "screener" | "options" | "defensive" | "payoff";
@@ -30,19 +41,31 @@ interface OpportunitiesClientProps {
 
 function fmtSignedDollars(v: number | null): string {
   if (v === null) return "Unlimited";
-  const prefix = v >= 0 ? "+" : "-";
-  return `${prefix}$${Math.abs(v).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+  return formatCurrency(v, { decimals: 0, signed: true });
+}
+
+function regimeTitle(regime: string): string {
+  if (regime === "defensive") return "Defensive";
+  if (regime === "balanced") return "Balanced";
+  return "Risk-on";
 }
 
 function FactorMiniBar({ label, score }: { label: string; score: number }) {
-  const tone = score >= 70 ? "bg-emerald-500" : score >= 50 ? "bg-sky-500" : "bg-amber-500";
+  const tone =
+    score >= 70
+      ? "bg-emerald-600 dark:bg-emerald-500"
+      : score >= 50
+        ? "bg-sky-600 dark:bg-sky-500"
+        : "bg-amber-600 dark:bg-amber-500";
   return (
-    <div className="space-y-0.5 text-[11px]">
-      <div className="flex items-center justify-between">
+    <div className="space-y-1 text-xs">
+      <div className="flex items-center justify-between gap-2">
         <span className="text-muted-foreground">{label}</span>
-        <span className="font-mono font-semibold">{score.toFixed(0)}</span>
+        <span className="font-semibold tabular-nums">
+          {formatNumber(score, { decimals: 0 })} / 100
+        </span>
       </div>
-      <div className="bg-muted h-1.5 w-full overflow-hidden rounded-full">
+      <div className="bg-muted h-2 w-full overflow-hidden rounded-full">
         <div
           className={`h-full ${tone}`}
           style={{ width: `${Math.min(100, Math.max(4, score))}%` }}
@@ -116,44 +139,34 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
         ? "info"
         : "success";
 
+  const pageSummary = summarizeOpportunitiesPage({
+    regimeLabel: regimeTitle(payload.screener.regime),
+    compositeScore: payload.effectiveCompositeRiskScore,
+    stockCount: payload.screener.topOpportunities.length,
+    defensiveOnly: payload.screener.topOpportunities.length === 0,
+  });
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">
-              Opportunities & Defined-Risk Options
-            </h1>
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Opportunities & Defined-Risk Options"
+        subtitle="7-factor equity screener, fragility alerts, defined-risk options (never naked shorts or same-day expiry), defensive exchange-traded funds, and offline Black-Scholes Payoff Lab."
+        todaySummary={pageSummary}
+        badges={
+          <>
             <Badge variant={regimeBadgeVariant}>
-              Regime: {payload.screener.regime.toUpperCase()} (
-              {payload.effectiveCompositeRiskScore.toFixed(2)}/10)
+              Regime: {regimeTitle(payload.screener.regime)} (
+              {formatScore(payload.effectiveCompositeRiskScore)} out of 10)
             </Badge>
             <Badge variant="outline">
-              Options Tier Level {payload.effectiveOptionsPermissionLevel}
+              Options permission Level {payload.effectiveOptionsPermissionLevel}
             </Badge>
-          </div>
-          <p className="text-muted-foreground text-sm">
-            7-factor equity screener, fragility flags, defined-risk options (no naked short options
-            or 0DTE), defensive ETFs, and offline Black-Scholes Payoff Lab.
-          </p>
-          <p className="text-muted-foreground text-xs">
-            As of {formatDisplayTime(payload.fetchedAtUtc, timezone)} ({timezone}) ·{" "}
-            {payload.fundamentalsCount} cached securities · 3M T-Bill{" "}
-            {payload.treasury3mYieldPct !== null
-              ? `${payload.treasury3mYieldPct.toFixed(2)}%`
-              : "N/A"}{" "}
-            · Risk Capital{" "}
-            <span className="font-mono font-medium">
-              ${payload.profile.riskCapitalUsd.toLocaleString("en-US")}
-            </span>{" "}
-            (max {payload.profile.maxLossPerTradePct}% risk/trade).{" "}
-            <Link href="/settings" className="underline">
-              Edit risk profile
-            </Link>
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="outline" className="tabular-nums">
+              Data as of {formatDisplayTime(payload.fetchedAtUtc, timezone)}
+            </Badge>
+          </>
+        }
+        actions={
           <Button
             type="button"
             variant="outline"
@@ -165,16 +178,32 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
               className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
               aria-hidden="true"
             />
-            <span>{refreshing ? "Refreshing..." : "Refresh Fundamentals & Chains"}</span>
+            <span>{refreshing ? "Refreshing..." : "Refresh fundamentals & chains"}</span>
           </Button>
-        </div>
-      </div>
+        }
+      />
+
+      <p className="text-muted-foreground text-sm">
+        {payload.fundamentalsCount} cached securities · 3-month Treasury bill{" "}
+        {payload.treasury3mYieldPct !== null
+          ? formatPercent(payload.treasury3mYieldPct, { decimals: 2 })
+          : "Unavailable"}{" "}
+        · Risk capital{" "}
+        <strong className="text-foreground tabular-nums">
+          {formatCurrency(payload.profile.riskCapitalUsd, { decimals: 0 })}
+        </strong>{" "}
+        (maximum {formatPercent(payload.profile.maxLossPerTradePct, { decimals: 1 })} risk per
+        trade).{" "}
+        <Link href="/settings" className="text-foreground underline underline-offset-4">
+          Edit risk profile
+        </Link>
+      </p>
 
       {/* Simulation & Breadth Strip */}
       <Card>
-        <CardContent className="flex flex-wrap items-center justify-between gap-4 py-3">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-semibold">Regime Simulation:</span>
+        <CardContent className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-semibold">Regime simulation:</span>
             <Button
               type="button"
               size="sm"
@@ -182,7 +211,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
               disabled={loadingSim}
               onClick={() => applySimulatedRisk(null)}
             >
-              Live ({payload.liveCompositeRiskScore.toFixed(1)})
+              Live ({formatScore(payload.liveCompositeRiskScore, { decimals: 1 })})
             </Button>
             <Button
               type="button"
@@ -218,18 +247,18 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
             </Button>
           </div>
 
-          <div className="text-muted-foreground flex flex-wrap items-center gap-3 text-xs">
+          <div className="text-muted-foreground flex flex-wrap items-center gap-4 text-sm">
             <span>
-              Universe Breadth ({payload.breadth.sampleSize} eq):{" "}
-              <strong className="text-foreground font-mono">
+              Universe breadth ({payload.breadth.sampleSize} stocks):{" "}
+              <strong className="text-foreground tabular-nums">
                 {payload.breadth.pctAbove200Dma !== null
-                  ? `${payload.breadth.pctAbove200Dma}% > 200-DMA`
-                  : "N/A"}
+                  ? `${formatPercent(payload.breadth.pctAbove200Dma, { decimals: 0 })} above 200-day average`
+                  : "Unavailable"}
               </strong>
             </span>
             <span>
-              52W Highs/Lows:{" "}
-              <strong className="text-foreground font-mono">
+              52-week highs / lows:{" "}
+              <strong className="text-foreground tabular-nums">
                 {payload.breadth.near52wHighCount} / {payload.breadth.near52wLowCount}
               </strong>
             </span>
@@ -238,7 +267,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
       </Card>
 
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
+        <div className="rounded-lg border border-red-600/40 bg-red-500/10 p-3.5 text-sm text-red-700 dark:text-red-300">
           {errorMsg}
         </div>
       ) : null}
@@ -246,13 +275,13 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
       {payload.screener.defensiveBanner ? (
         <div
           data-testid="defensive-regime-banner"
-          className="flex flex-wrap items-start gap-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-800 dark:text-rose-200"
+          className="flex flex-wrap items-start gap-3 rounded-xl border border-red-600/40 bg-red-500/10 p-4 text-sm text-red-900 dark:text-red-200"
         >
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
           <div className="space-y-1">
             <div className="font-semibold">{payload.screener.defensiveBanner}</div>
             {payload.screener.noGoodOpportunitiesMessage ? (
-              <div className="text-xs font-medium">
+              <div className="text-sm leading-relaxed">
                 {payload.screener.noGoodOpportunitiesMessage}
               </div>
             ) : null}
@@ -269,7 +298,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
           onClick={() => setActiveTab("screener")}
         >
           <TrendingUp className="h-4 w-4" aria-hidden="true" />
-          <span>Stock Screener ({payload.screener.topOpportunities.length})</span>
+          <span>Stock screener ({payload.screener.topOpportunities.length})</span>
         </Button>
         <Button
           type="button"
@@ -278,7 +307,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
           onClick={() => setActiveTab("options")}
         >
           <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-          <span>Defined-Risk Options ({payload.optionIdeas.length})</span>
+          <span>Defined-risk options ({payload.optionIdeas.length})</span>
         </Button>
         <Button
           type="button"
@@ -287,7 +316,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
           onClick={() => setActiveTab("defensive")}
         >
           <BarChart3 className="h-4 w-4" aria-hidden="true" />
-          <span>Defensive & Hedges ({payload.screener.defensiveIdeas.length})</span>
+          <span>Defensive &amp; hedges ({payload.screener.defensiveIdeas.length})</span>
         </Button>
         <Button
           type="button"
@@ -297,32 +326,32 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
           data-testid="tab-payoff-lab"
         >
           <Calculator className="h-4 w-4" aria-hidden="true" />
-          <span>Offline Payoff Lab</span>
+          <span>Offline payoff lab</span>
         </Button>
       </div>
 
       {/* TAB 1: STOCK SCREENER */}
       {activeTab === "screener" ? (
         <div className="space-y-6">
-          <div className="bg-muted/30 rounded-lg border px-4 py-2.5 text-xs">
-            <span className="font-semibold">Factor Weights Applied: </span>
+          <div className="bg-muted/30 rounded-lg border px-4 py-3 text-sm">
+            <span className="font-semibold">Factor weights applied: </span>
             <span className="text-muted-foreground">{payload.screener.weightSummary}</span>
           </div>
 
           {payload.screener.topOpportunities.length === 0 ? (
             <Card data-testid="no-good-opportunities-card">
               <CardHeader>
-                <CardTitle className="text-base">
+                <CardTitle className="text-lg">
                   No good long equity opportunities right now
                 </CardTitle>
-                <CardDescription>
+                <CardDescription className="text-sm leading-relaxed">
                   {payload.screener.noGoodOpportunitiesMessage ??
-                    "Defensive regime active — review Defensive ETFs, Treasury cash, or Defined-Risk Hedges."}
+                    "Defensive regime active — review Defensive exchange-traded funds, Treasury cash, or Defined-Risk Hedges."}
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" onClick={() => setActiveTab("defensive")}>
-                  View Defensive & Hedges
+                  View defensive &amp; hedges
                 </Button>
                 <Button
                   type="button"
@@ -330,12 +359,12 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
                   variant="outline"
                   onClick={() => setActiveTab("options")}
                 >
-                  View Defined-Risk Hedge Options
+                  View defined-risk hedge options
                 </Button>
               </CardContent>
             </Card>
           ) : (
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid items-start gap-6 lg:grid-cols-2">
               {payload.screener.topOpportunities.map((card) => (
                 <Card
                   key={card.ticker}
@@ -343,33 +372,35 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
                   className="min-w-0 overflow-hidden"
                 >
                   <CardHeader className="pb-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
-                          <span className="font-mono">{card.ticker}</span>
-                          <span className="text-muted-foreground text-sm font-normal">
-                            {card.name}
-                          </span>
-                        </CardTitle>
-                        <CardDescription className="text-xs">
-                          {card.sector} · Spot{" "}
-                          <span className="text-foreground font-mono font-semibold">
-                            ${card.price.toFixed(2)}
-                          </span>{" "}
-                          · Beta {card.keyMetrics.beta?.toFixed(2) ?? "N/A"} · Fwd P/E{" "}
-                          {card.keyMetrics.forwardPe !== null
-                            ? `${card.keyMetrics.forwardPe.toFixed(1)}x`
-                            : "N/A"}
-                        </CardDescription>
-                      </div>
-                      <Badge variant="success" className="font-mono text-xs">
-                        Score {card.compositeFactorScore.toFixed(1)}/100
+                    <CardTitle className="flex flex-wrap items-baseline gap-2 text-lg leading-snug">
+                      <span className="font-mono font-bold">{card.ticker}</span>
+                      <span className="text-muted-foreground text-sm font-normal">{card.name}</span>
+                    </CardTitle>
+                    <CardDescription className="mt-1 text-sm tabular-nums">
+                      {card.sector} · Price{" "}
+                      <strong className="text-foreground">
+                        {formatCurrency(card.price, { decimals: 2 })}
+                      </strong>{" "}
+                      · Beta{" "}
+                      {card.keyMetrics.beta !== null
+                        ? formatRatio(card.keyMetrics.beta, { decimals: 2 })
+                        : "Unavailable"}{" "}
+                      · Forward P/E{" "}
+                      {card.keyMetrics.forwardPe !== null
+                        ? formatRatio(card.keyMetrics.forwardPe)
+                        : "Unavailable"}
+                    </CardDescription>
+                    <div className="mt-2">
+                      <Badge variant="success" className="tabular-nums">
+                        Factor score {formatNumber(card.compositeFactorScore, { decimals: 1 })} out
+                        of 100
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-3 text-xs">
+
+                  <CardContent className="space-y-4 text-sm">
                     {card.fragilityFlags.length > 0 ? (
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="flex flex-wrap gap-2">
                         {card.fragilityFlags.map((flag) => (
                           <Badge
                             key={flag.code}
@@ -382,51 +413,62 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
                       </div>
                     ) : null}
 
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
-                      <FactorMiniBar label="Quality" score={card.factors.quality} />
-                      <FactorMiniBar label="Value" score={card.factors.value} />
-                      <FactorMiniBar label="Growth" score={card.factors.growth} />
-                      <FactorMiniBar label="Trend" score={card.factors.trend} />
-                      <FactorMiniBar label="Safety" score={card.factors.safety} />
-                      <FactorMiniBar label="Pullback" score={card.factors.pullback} />
-                      <FactorMiniBar label="Catalyst" score={card.factors.catalyst} />
-                    </div>
-
-                    <div className="bg-muted/25 grid gap-2 rounded-lg border p-2.5 sm:grid-cols-4">
+                    {/* Clean 2-column grid so dollar ranges never wrap awkwardly */}
+                    <div className="bg-muted/25 grid grid-cols-1 gap-3 rounded-lg border p-3.5 tabular-nums sm:grid-cols-2">
                       <div>
-                        <div className="text-muted-foreground text-[10px]">Entry Zone</div>
-                        <div className="font-mono font-semibold">
-                          ${card.entryZoneLow.toFixed(2)}–${card.entryZoneHigh.toFixed(2)}
+                        <div className="text-muted-foreground text-xs">Entry zone</div>
+                        <div className="mt-0.5 font-semibold whitespace-nowrap">
+                          {formatCurrency(card.entryZoneLow, { decimals: 2 })} to{" "}
+                          {formatCurrency(card.entryZoneHigh, { decimals: 2 })}
                         </div>
                       </div>
                       <div>
-                        <div className="text-muted-foreground text-[10px]">Invalidation</div>
-                        <div className="font-mono font-semibold text-rose-600 dark:text-rose-400">
-                          ${card.invalidationLevel.toFixed(2)}
+                        <div className="text-muted-foreground text-xs">Invalidation stop</div>
+                        <div className="mt-0.5 font-semibold text-red-700 dark:text-red-300">
+                          {formatCurrency(card.invalidationLevel, { decimals: 2 })}
                         </div>
                       </div>
                       <div>
-                        <div className="text-muted-foreground text-[10px]">Target / R:R</div>
-                        <div className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                          ${card.targetLevel.toFixed(2)} ({card.rewardRiskRatio.toFixed(1)}x)
+                        <div className="text-muted-foreground text-xs">
+                          Target &amp; reward/risk
+                        </div>
+                        <div className="mt-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
+                          {formatCurrency(card.targetLevel, { decimals: 2 })} (
+                          {formatRatio(card.rewardRiskRatio)})
                         </div>
                       </div>
                       <div>
-                        <div className="text-muted-foreground text-[10px]">ATR Position Size</div>
-                        <div className="font-mono font-semibold">
-                          ${card.suggestedPositionUsd.toLocaleString("en-US")} (
-                          {card.suggestedShares} sh)
+                        <div className="text-muted-foreground text-xs">
+                          Suggested position (ATR-sized)
+                        </div>
+                        <div className="mt-0.5 font-semibold">
+                          {formatCurrency(card.suggestedPositionUsd, { decimals: 0 })} (
+                          {card.suggestedShares} shares)
                         </div>
                       </div>
                     </div>
 
-                    <p className="text-muted-foreground leading-relaxed">{card.thesisText}</p>
+                    <p className="text-muted-foreground prose-measure leading-relaxed text-pretty">
+                      {card.thesisText}
+                    </p>
 
-                    <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t pt-2 text-[11px]">
+                    <DetailsToggle label="Seven-factor breakdown (0 to 100 scale)">
+                      <div className="grid grid-cols-2 gap-3 pt-1 sm:grid-cols-3">
+                        <FactorMiniBar label="Quality" score={card.factors.quality} />
+                        <FactorMiniBar label="Value" score={card.factors.value} />
+                        <FactorMiniBar label="Growth" score={card.factors.growth} />
+                        <FactorMiniBar label="Trend" score={card.factors.trend} />
+                        <FactorMiniBar label="Safety" score={card.factors.safety} />
+                        <FactorMiniBar label="Pullback" score={card.factors.pullback} />
+                        <FactorMiniBar label="Catalyst" score={card.factors.catalyst} />
+                      </div>
+                    </DetailsToggle>
+
+                    <div className="text-muted-foreground flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs">
                       <span>
                         {card.nextEarningsDate
-                          ? `Next earnings: ${card.nextEarningsDate}${
-                              card.daysToEarnings !== null ? ` (${card.daysToEarnings}d)` : ""
+                          ? `Next earnings: ${formatAsOf(card.nextEarningsDate)}${
+                              card.daysToEarnings !== null ? ` (${card.daysToEarnings} days)` : ""
                             }`
                           : "No imminent earnings date reported"}
                       </span>
@@ -434,12 +476,12 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
                         href={card.sourceUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1 underline"
+                        className="inline-flex items-center gap-1 underline underline-offset-4"
                       >
                         <span>
-                          {card.sourceName} ({card.asOfDate})
+                          {card.sourceName} ({formatAsOf(card.asOfDate)})
                         </span>
-                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                       </a>
                     </div>
                   </CardContent>
@@ -451,47 +493,54 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
           {payload.screener.crowdedOrFragile.length > 0 ? (
             <Card className="min-w-0 overflow-hidden">
               <CardHeader>
-                <CardTitle className="flex items-center gap-2 text-base">
-                  <AlertTriangle className="h-4 w-4 text-amber-500" aria-hidden="true" />
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <AlertTriangle
+                    className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+                    aria-hidden="true"
+                  />
                   <span>Crowded or Fragile Watchlist</span>
                 </CardTitle>
-                <CardDescription>
-                  Securities flagged for stretched valuations, +100% 12-month parabolic runs,
-                  imminent earnings, high stress beta, or crowded narrative risk.
+                <CardDescription className="text-sm leading-relaxed">
+                  Stocks flagged for stretched valuations, extreme 12-month gains, imminent
+                  earnings, high stress beta, or crowded narratives.
                 </CardDescription>
               </CardHeader>
               <CardContent className="min-w-0 overflow-x-auto">
-                <table className="w-full min-w-[640px] text-left text-xs">
+                <table className="w-full min-w-[640px] text-left text-sm">
                   <thead>
-                    <tr className="text-muted-foreground border-b">
+                    <tr className="text-muted-foreground border-b text-xs">
                       <th className="py-2 pr-3 font-medium">Ticker</th>
-                      <th className="py-2 pr-3 font-medium">Price</th>
-                      <th className="py-2 pr-3 font-medium">12M Ret</th>
-                      <th className="py-2 pr-3 font-medium">Fwd P/E</th>
-                      <th className="py-2 pr-3 font-medium">Beta</th>
-                      <th className="py-2 font-medium">Fragility Reasons</th>
+                      <th className="py-2 pr-3 text-right font-medium">Price</th>
+                      <th className="py-2 pr-3 text-right font-medium">12-month return</th>
+                      <th className="py-2 pr-3 text-right font-medium">Forward P/E</th>
+                      <th className="py-2 pr-3 text-right font-medium">Beta</th>
+                      <th className="py-2 font-medium">Fragility warnings</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y">
+                  <tbody className="divide-y tabular-nums">
                     {payload.screener.crowdedOrFragile.map((row) => (
                       <tr key={row.ticker}>
-                        <td className="py-2 pr-3 font-mono font-semibold">{row.ticker}</td>
-                        <td className="py-2 pr-3 font-mono">${row.price.toFixed(2)}</td>
-                        <td className="py-2 pr-3 font-mono">
+                        <td className="py-2.5 pr-3 font-mono font-semibold">{row.ticker}</td>
+                        <td className="py-2.5 pr-3 text-right">
+                          {formatCurrency(row.price, { decimals: 2 })}
+                        </td>
+                        <td className="py-2.5 pr-3 text-right">
                           {row.keyMetrics.ret12mPct !== null
-                            ? `${row.keyMetrics.ret12mPct >= 0 ? "+" : ""}${row.keyMetrics.ret12mPct.toFixed(1)}%`
-                            : "N/A"}
+                            ? formatPercent(row.keyMetrics.ret12mPct, { decimals: 1, signed: true })
+                            : "Unavailable"}
                         </td>
-                        <td className="py-2 pr-3 font-mono">
+                        <td className="py-2.5 pr-3 text-right">
                           {row.keyMetrics.forwardPe !== null
-                            ? `${row.keyMetrics.forwardPe.toFixed(1)}x`
-                            : "N/A"}
+                            ? formatRatio(row.keyMetrics.forwardPe)
+                            : "Unavailable"}
                         </td>
-                        <td className="py-2 pr-3 font-mono">
-                          {row.keyMetrics.beta?.toFixed(2) ?? "N/A"}
+                        <td className="py-2.5 pr-3 text-right">
+                          {row.keyMetrics.beta !== null
+                            ? formatRatio(row.keyMetrics.beta, { decimals: 2 })
+                            : "Unavailable"}
                         </td>
-                        <td className="py-2">
-                          <div className="flex flex-wrap gap-1">
+                        <td className="py-2.5">
+                          <div className="flex flex-wrap gap-1.5">
                             {row.fragilityFlags.map((f) => (
                               <Badge
                                 key={f.code}
@@ -515,123 +564,137 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
       {/* TAB 2: DEFINED-RISK OPTIONS */}
       {activeTab === "options" ? (
         <div className="space-y-4">
-          <div className="bg-muted/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-2.5 text-xs">
+          <div className="bg-muted/30 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-4 py-3 text-sm">
             <span>
-              <strong>Safety Guardrails Active:</strong> Defined-risk templates only · Open Interest
-              ≥ 500 · Spread ≤ 8% · DTE {payload.profile.optionsMinDte}–
-              {payload.profile.optionsMaxDte} · Zero naked short options · Zero 0DTE.
+              <strong>Safety rules active:</strong> Defined-risk spreads only · Open interest ≥ 500
+              · Bid-ask spread ≤ 8% · Days to expiry {payload.profile.optionsMinDte} to{" "}
+              {payload.profile.optionsMaxDte} · No naked short options or same-day expirations.
             </span>
-            <Link href="/settings" className="font-medium underline">
-              Tier: Level {payload.effectiveOptionsPermissionLevel} (configure)
+            <Link href="/settings" className="font-medium underline underline-offset-4">
+              Permission Level {payload.effectiveOptionsPermissionLevel} (configure)
             </Link>
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-2">
+          <div className="grid items-start gap-6 lg:grid-cols-2">
             {payload.optionIdeas.map((idea) => (
               <Card key={idea.id} data-testid={`option-idea-${idea.id}`} className="min-w-0">
                 <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                        <span className="font-mono">{idea.symbol}</span>
-                        <span>{idea.strategyType}</span>
-                        <Badge variant="outline">Level {idea.requiredLevel}</Badge>
-                      </CardTitle>
-                      <CardDescription className="text-xs">
-                        Spot ${idea.spotPrice.toFixed(2)} · Exp {idea.expirationDate} ({idea.dte}{" "}
-                        DTE) · {idea.ivStatusLabel}
-                      </CardDescription>
-                    </div>
+                  <CardTitle className="flex flex-wrap items-baseline gap-2 text-lg">
+                    <span className="font-mono font-bold">{idea.symbol}</span>
+                    <span>{idea.strategyType}</span>
+                  </CardTitle>
+                  <CardDescription className="mt-1 text-sm tabular-nums">
+                    Spot {formatCurrency(idea.spotPrice, { decimals: 2 })} · Expires{" "}
+                    {formatAsOf(idea.expirationDate)} ({idea.dte} days) · {idea.ivStatusLabel}
+                  </CardDescription>
+                  <div className="mt-2 flex flex-wrap gap-2">
                     <Badge variant={idea.stance === "defensive" ? "warning" : "info"}>
-                      {idea.stance.toUpperCase()}
+                      {idea.stance === "defensive"
+                        ? "Defensive"
+                        : idea.stance === "income_hedge"
+                          ? "Income hedge"
+                          : "Bullish"}
                     </Badge>
+                    <Badge variant="outline">Level {idea.requiredLevel}</Badge>
                   </div>
                 </CardHeader>
-                <CardContent className="space-y-3 text-xs">
-                  <div className="space-y-1">
+
+                <CardContent className="space-y-4 text-sm">
+                  <div className="space-y-1.5 tabular-nums">
                     {idea.legs.map((l) => (
                       <div
                         key={l.id}
-                        className="bg-muted/25 flex items-center justify-between rounded border px-2.5 py-1.5 font-mono text-[11px]"
+                        className="bg-muted/25 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 rounded border px-3 py-2 text-sm"
                       >
-                        <span>
-                          {l.side.toUpperCase()} {l.contracts}x {l.strike.toFixed(1)}{" "}
-                          {l.optionType.toUpperCase()}
+                        <span className="font-medium">
+                          {l.side === "long" ? "Buy" : "Sell"} {l.contracts}×{" "}
+                          {formatCurrency(l.strike, { decimals: 1 })}{" "}
+                          {l.optionType === "call" ? "Call" : "Put"}
                         </span>
-                        <span>
-                          @${l.premium.toFixed(2)} · IV {l.ivPct.toFixed(1)}%
+                        <span className="text-muted-foreground text-xs">
+                          at {formatCurrency(l.premium, { decimals: 2 })} · Implied volatility{" "}
+                          {formatPercent(l.ivPct, { decimals: 1 })}
                         </span>
                       </div>
                     ))}
                   </div>
 
-                  <div className="bg-muted/20 grid grid-cols-2 gap-2 rounded-lg border p-2.5 sm:grid-cols-4">
+                  <div className="bg-muted/20 grid grid-cols-1 gap-3 rounded-lg border p-3.5 tabular-nums sm:grid-cols-2">
                     <div>
-                      <div className="text-muted-foreground text-[10px]">Max Loss (Bounded)</div>
-                      <div className="font-mono font-bold text-rose-600 dark:text-rose-400">
+                      <div className="text-muted-foreground text-xs">Maximum loss (capped)</div>
+                      <div className="mt-0.5 font-bold text-red-700 dark:text-red-300">
                         {fmtSignedDollars(idea.maxLossUsd)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-muted-foreground text-[10px]">Max Gain</div>
-                      <div className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      <div className="text-muted-foreground text-xs">Maximum gain</div>
+                      <div className="mt-0.5 font-bold text-emerald-700 dark:text-emerald-300">
                         {fmtSignedDollars(idea.maxGainUsd)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-muted-foreground text-[10px]">Breakeven(s)</div>
-                      <div className="font-mono font-bold">
-                        {idea.breakevens.map((b) => `$${b.toFixed(2)}`).join(" / ") || "—"}
+                      <div className="text-muted-foreground text-xs">Breakeven price(s)</div>
+                      <div className="mt-0.5 font-semibold">
+                        {idea.breakevens
+                          .map((b) => formatCurrency(b, { decimals: 2 }))
+                          .join(" / ") || "—"}
                       </div>
                     </div>
                     <div>
-                      <div className="text-muted-foreground text-[10px]">Lognormal PoP</div>
-                      <div className="font-mono font-bold">
-                        {idea.probabilityOfProfitPct.toFixed(1)}%
+                      <div className="text-muted-foreground text-xs">Probability of profit</div>
+                      <div className="mt-0.5 font-semibold">
+                        {formatPercent(idea.probabilityOfProfitPct, { decimals: 1 })}
                       </div>
                     </div>
                   </div>
 
-                  <div className="space-y-1">
-                    <div className="text-muted-foreground flex items-center justify-between text-[11px]">
-                      <span className="font-medium">
-                        Scenario Payoff (depends on model probabilities):
-                      </span>
-                      <span className="font-mono">
-                        Exp:{" "}
-                        {idea.expectedScenarioPayoffUsd !== null
-                          ? fmtSignedDollars(idea.expectedScenarioPayoffUsd)
-                          : "N/A"}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-5 gap-1 text-center font-mono text-[10px]">
-                      {idea.scenarioPayoffs.map((s) => (
-                        <div key={s.scenarioId} className="bg-muted/20 rounded border px-1 py-1">
-                          <div className="text-muted-foreground">
-                            {s.scenarioId} ({(s.probability * 100).toFixed(0)}%)
-                          </div>
-                          <div
-                            className={
-                              s.pnlMidUsd >= 0
-                                ? "font-semibold text-emerald-600 dark:text-emerald-400"
-                                : "font-semibold text-rose-600 dark:text-rose-400"
-                            }
-                          >
-                            {fmtSignedDollars(s.pnlMidUsd)}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <p className="text-muted-foreground">{idea.whyFitsRegime}</p>
-                  <p className="text-muted-foreground text-[11px]">
-                    <strong>Exit/Invalidation:</strong> {idea.invalidationAndExit}
+                  <p className="text-muted-foreground prose-measure leading-relaxed text-pretty">
+                    {idea.whyFitsRegime}
                   </p>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
-                    <span className="text-muted-foreground text-[11px]">
-                      {idea.liquiditySummary} · {idea.sourceName} (
+                  <DetailsToggle label="Scenario payoffs and exit plan">
+                    <div className="space-y-3 pt-1">
+                      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-2 text-xs">
+                        <span className="text-muted-foreground font-medium">
+                          Expected payoff across scenarios:
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          {idea.expectedScenarioPayoffUsd !== null
+                            ? fmtSignedDollars(idea.expectedScenarioPayoffUsd)
+                            : "Unavailable"}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                        {idea.scenarioPayoffs.map((s) => (
+                          <div
+                            key={s.scenarioId}
+                            className="bg-muted/20 rounded border px-2 py-1.5 text-center text-xs tabular-nums"
+                          >
+                            <div className="text-muted-foreground">
+                              {s.scenarioId} ({formatPercent(s.probability * 100, { decimals: 0 })})
+                            </div>
+                            <div
+                              className={
+                                s.pnlMidUsd >= 0
+                                  ? "font-semibold text-emerald-700 dark:text-emerald-300"
+                                  : "font-semibold text-red-700 dark:text-red-300"
+                              }
+                            >
+                              {fmtSignedDollars(s.pnlMidUsd)}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <p className="text-muted-foreground text-xs leading-relaxed">
+                        <strong className="text-foreground">Exit plan:</strong>{" "}
+                        {idea.invalidationAndExit}
+                      </p>
+                    </div>
+                  </DetailsToggle>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3">
+                    <span className="text-muted-foreground text-xs">
+                      {idea.liquiditySummary} · {idea.sourceName} (Data as of{" "}
                       {formatDisplayTime(idea.fetchedAtUtc, timezone)})
                     </span>
                     <Button
@@ -640,7 +703,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
                       variant="secondary"
                       onClick={() => openIdeaInPayoffLab(idea)}
                     >
-                      Load in Payoff Lab
+                      Load in payoff lab
                     </Button>
                   </div>
                 </CardContent>
@@ -652,33 +715,49 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
 
       {/* TAB 3: DEFENSIVE & HEDGES */}
       {activeTab === "defensive" ? (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid items-start gap-6 md:grid-cols-2 lg:grid-cols-3">
           {payload.screener.defensiveIdeas.map((item) => (
             <Card key={item.ticker} className="min-w-0">
               <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="font-mono text-base">{item.ticker}</CardTitle>
-                    <CardDescription className="text-xs">{item.name}</CardDescription>
-                  </div>
-                  <Badge variant="outline">{item.category.replace("_", " ")}</Badge>
+                <CardTitle className="font-mono text-lg font-bold">{item.ticker}</CardTitle>
+                <CardDescription className="text-sm">{item.name}</CardDescription>
+                <div className="mt-1.5">
+                  <Badge variant="outline">{item.category.replace(/_/g, " ")}</Badge>
                 </div>
               </CardHeader>
-              <CardContent className="space-y-2 text-xs">
-                <p className="text-muted-foreground">{item.role}</p>
-                <div className="bg-muted/25 grid grid-cols-2 gap-2 rounded border p-2 font-mono text-[11px]">
-                  <div>Price: {item.price !== null ? `$${item.price.toFixed(2)}` : "N/A"}</div>
-                  <div>Beta: {item.beta !== null ? item.beta.toFixed(2) : "N/A"}</div>
+              <CardContent className="space-y-3 text-sm">
+                <p className="text-muted-foreground leading-relaxed">{item.role}</p>
+                <div className="bg-muted/25 grid grid-cols-2 gap-3 rounded-lg border p-3 text-xs tabular-nums">
                   <div>
-                    1Y DD:{" "}
-                    {item.maxDrawdown1yPct !== null
-                      ? `${item.maxDrawdown1yPct.toFixed(1)}%`
-                      : "N/A"}
+                    <span className="text-muted-foreground">Price: </span>
+                    <strong className="text-foreground">
+                      {item.price !== null
+                        ? formatCurrency(item.price, { decimals: 2 })
+                        : "Unavailable"}
+                    </strong>
                   </div>
-                  <div>{item.yieldOrRetLabel}</div>
+                  <div>
+                    <span className="text-muted-foreground">Beta: </span>
+                    <strong className="text-foreground">
+                      {item.beta !== null ? formatRatio(item.beta, { decimals: 2 }) : "Unavailable"}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">1-year drop: </span>
+                    <strong className="text-foreground">
+                      {item.maxDrawdown1yPct !== null
+                        ? formatPercent(-Math.abs(item.maxDrawdown1yPct), {
+                            decimals: 1,
+                            signed: true,
+                          })
+                        : "Unavailable"}
+                    </strong>
+                  </div>
+                  <div className="text-foreground font-medium">{item.yieldOrRetLabel}</div>
                 </div>
-                <div className="text-muted-foreground text-[11px]">
-                  {item.sourceName} {item.asOfDate ? `(${item.asOfDate})` : ""}
+                <div className="text-muted-foreground text-xs">
+                  {item.sourceName}{" "}
+                  {item.asOfDate ? `(Data as of ${formatAsOf(item.asOfDate)})` : ""}
                 </div>
               </CardContent>
             </Card>
@@ -696,7 +775,7 @@ export function OpportunitiesClient({ initialPayload, timezone }: OpportunitiesC
         />
       ) : null}
 
-      <p className="text-muted-foreground border-t pt-3 text-center text-xs">
+      <p className="text-muted-foreground border-t pt-4 text-center text-xs">
         <Activity className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
         Educational research tool only — not personalized financial advice. Every probability and
         scenario estimate depends on model inputs.

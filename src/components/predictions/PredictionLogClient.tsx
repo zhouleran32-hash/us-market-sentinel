@@ -3,16 +3,32 @@
 import * as React from "react";
 import { CheckCircle2, ClipboardList, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { PredictionReliabilityChart } from "@/components/charts/PredictionReliabilityChart";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { formatAsOf, formatCount, formatNumber, formatPercent, formatScore } from "@/lib/format";
 import type { PredictionDashboardPayload } from "@/lib/predictions/engine";
+import { summarizePredictionLogPage } from "@/lib/summary/page-summaries";
 import type { DisplayTimezone } from "@/lib/time/market-hours";
 
 interface PredictionLogClientProps {
   initialPayload: PredictionDashboardPayload;
   timezone: DisplayTimezone;
+}
+
+function callTypeLabel(callType: string): string {
+  switch (callType) {
+    case "drawdown_10pct":
+      return "S&P 500 drop ≥10%";
+    case "drawdown_20pct":
+      return "S&P 500 bear market drop ≥20%";
+    case "positive_return":
+      return "S&P 500 positive return";
+    default:
+      return callType;
+  }
 }
 
 export function PredictionLogClient({ initialPayload, timezone }: PredictionLogClientProps) {
@@ -45,7 +61,7 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
       if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
       setPayload(json);
       setMessage(
-        `Checked due horizons cleanly (resolved ${json.resolvedModelCount ?? 0} model entries, ${json.resolvedUserCount ?? 0} journal predictions).`
+        `Checked due horizons cleanly (${formatCount(json.resolvedModelCount ?? 0, "model entry")} and ${formatCount(json.resolvedUserCount ?? 0, "journal forecast")} resolved).`
       );
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Resolution failed");
@@ -76,7 +92,7 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
       if (!res.ok) throw new Error(json.error ?? `HTTP ${res.status}`);
       setPayload(json);
       setThesisNote("");
-      setMessage("Logged your personal forecast locally to compare Brier scores.");
+      setMessage("Saved your forecast locally to track your Brier score over time.");
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "Failed to save prediction");
     } finally {
@@ -96,56 +112,79 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight">Prediction Log & Journal</h1>
-          <p className="text-muted-foreground text-sm">
-            Daily close snapshots of Composite Risk, calibrated probabilities, and SPX/QQQ levels
-            with automatic horizon resolution and Brier score tracking ({timezone}).
-          </p>
-        </div>
+  const stat3m =
+    payload.horizonStats.find((h) => h.horizonLabel.includes("3M")) ?? payload.horizonStats[0];
+  const tzDisplay = timezone === "America/New_York" ? "US Eastern Time" : "Hong Kong Time";
+  const pageSummary = summarizePredictionLogPage({
+    totalSnapshots: payload.entries.length,
+    resolved3mCount: stat3m?.resolvedCount ?? 0,
+    brier3m10: stat3m?.meanBrierScore ?? null,
+  });
 
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          disabled={saving}
-          onClick={handleResolveNow}
-        >
-          <RefreshCw className={`h-4 w-4 ${saving ? "animate-spin" : ""}`} aria-hidden="true" />
-          <span>Record Today & Resolve Due Horizons</span>
-        </Button>
-      </div>
+  return (
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Prediction Log & Journal"
+        subtitle={`Daily close records of composite risk, forecast probabilities, and index levels with automatic horizon grading and Brier score tracking (${tzDisplay}).`}
+        todaySummary={pageSummary}
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={saving}
+            onClick={handleResolveNow}
+          >
+            <RefreshCw className={`h-4 w-4 ${saving ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>Record today &amp; resolve due horizons</span>
+          </Button>
+        }
+      />
 
       {message ? (
-        <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
+        <div className="rounded-lg border border-emerald-600/35 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-950 dark:text-emerald-200">
           {message}
         </div>
       ) : null}
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+        <div className="rounded-lg border border-red-600/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-700 dark:text-red-300">
           {errorMsg}
         </div>
       ) : null}
 
       {/* Horizon Calibration Cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {payload.horizonStats.map((h) => (
-          <Card key={h.horizonLabel}>
-            <CardHeader className="pb-1">
-              <CardDescription className="text-xs">{h.horizonLabel}</CardDescription>
-              <CardTitle className="font-mono text-xl">
-                Brier {h.meanBrierScore !== null ? h.meanBrierScore.toFixed(3) : "Pending"}
+          <Card key={h.horizonLabel} className="min-w-0">
+            <CardHeader className="pb-2">
+              <CardDescription className="text-sm">
+                {h.horizonLabel
+                  .replace("1M", "1-month")
+                  .replace("3M", "3-month")
+                  .replace("6M", "6-month")
+                  .replace("12M", "12-month")
+                  .replace("DD", "drop")}
+              </CardDescription>
+              <CardTitle className="text-2xl font-bold tabular-nums">
+                Brier{" "}
+                {h.meanBrierScore !== null
+                  ? formatNumber(h.meanBrierScore, { decimals: 3 })
+                  : "Pending"}
               </CardTitle>
             </CardHeader>
-            <CardContent className="text-muted-foreground space-y-0.5 font-mono text-xs">
-              <div>Hit Rate: {h.hitRatePct !== null ? `${h.hitRatePct.toFixed(1)}%` : "—"}</div>
+            <CardContent className="text-muted-foreground space-y-1 text-sm tabular-nums">
               <div>
-                Avg Pred:{" "}
-                {h.avgPredictedProbPct !== null ? `${h.avgPredictedProbPct.toFixed(1)}%` : "—"} (
-                {h.resolvedCount} obs)
+                Hit rate:{" "}
+                <strong className="text-foreground">
+                  {h.hitRatePct !== null ? formatPercent(h.hitRatePct, { decimals: 1 }) : "—"}
+                </strong>
+              </div>
+              <div>
+                Average forecast:{" "}
+                {h.avgPredictedProbPct !== null
+                  ? formatPercent(h.avgPredictedProbPct, { decimals: 1 })
+                  : "—"}{" "}
+                ({formatCount(h.resolvedCount, "observation")})
               </div>
             </CardContent>
           </Card>
@@ -153,13 +192,13 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
       </div>
 
       {/* Reliability Calibration Chart + Personal Journal Form */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid items-start gap-6 lg:grid-cols-2">
         <Card className="min-w-0">
           <CardHeader>
-            <CardTitle className="text-base">Model Prediction Reliability Chart</CardTitle>
-            <CardDescription className="text-xs">
-              Forecast probability bin (slate) vs realized empirical hit rate (sky blue). Lower
-              Brier scores indicate sharper probability calibration.
+            <CardTitle className="text-lg">Model Prediction Reliability Chart</CardTitle>
+            <CardDescription className="prose-measure text-sm leading-relaxed">
+              Ideal calibration reference (slate) versus realized drawdown frequency (blue). Lower
+              Brier scores indicate more accurate forecasts.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -169,39 +208,44 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
 
         <Card className="min-w-0">
           <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ClipboardList className="h-4 w-4 text-sky-500" />
-                <span>Log Personal Forecast (Local Journal)</span>
-              </CardTitle>
-              <Badge variant="outline">
-                Your Brier:{" "}
-                {payload.userMeanBrier !== null ? payload.userMeanBrier.toFixed(3) : "Pending"} (
-                {payload.userResolvedCount} resolved)
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <ClipboardList
+                className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300"
+                aria-hidden="true"
+              />
+              <span>Log Personal Forecast (Local Journal)</span>
+            </CardTitle>
+            <CardDescription className="mt-1 text-sm leading-relaxed">
+              Private local record benchmarked automatically against realized S&amp;P 500 outcomes.
+            </CardDescription>
+            <div className="mt-2">
+              <Badge variant="outline" className="tabular-nums">
+                Your Brier score:{" "}
+                {payload.userMeanBrier !== null
+                  ? formatNumber(payload.userMeanBrier, { decimals: 3 })
+                  : "Pending"}{" "}
+                ({payload.userResolvedCount} resolved)
               </Badge>
             </div>
-            <CardDescription className="text-xs">
-              Private local record benchmarked automatically against realized S&P 500 outcomes.
-            </CardDescription>
           </CardHeader>
           <CardContent>
-            <form onSubmit={handleSubmitPrediction} className="space-y-3 text-xs">
-              <div className="grid gap-3 sm:grid-cols-3">
-                <label className="space-y-1">
-                  <span className="text-muted-foreground font-medium">Outcome Call</span>
+            <form onSubmit={handleSubmitPrediction} className="space-y-4 text-sm">
+              <div className="grid gap-3 sm:grid-cols-4">
+                <label className="space-y-1.5 sm:col-span-2">
+                  <span className="text-muted-foreground font-medium">Outcome forecast</span>
                   <select
                     aria-label="Prediction Outcome Call"
                     value={callType}
                     onChange={(e) => setCallType(e.target.value as typeof callType)}
-                    className="border-input bg-background h-10 w-full rounded-md border px-2 text-xs"
+                    className="border-input bg-background h-10 w-full rounded-md border px-3 text-sm"
                   >
-                    <option value="drawdown_10pct">SPX ≥10% Drawdown</option>
-                    <option value="drawdown_20pct">SPX ≥20% Bear Drop</option>
-                    <option value="positive_return">SPX Positive Return</option>
+                    <option value="drawdown_10pct">S&amp;P 500 ≥10% drawdown</option>
+                    <option value="drawdown_20pct">S&amp;P 500 ≥20% bear market drop</option>
+                    <option value="positive_return">S&amp;P 500 positive return</option>
                   </select>
                 </label>
-                <label className="space-y-1">
-                  <span className="text-muted-foreground font-medium">Horizon (Days)</span>
+                <label className="space-y-1.5">
+                  <span className="text-muted-foreground font-medium">Horizon (days)</span>
                   <Input
                     type="number"
                     min={7}
@@ -209,11 +253,11 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
                     aria-label="Prediction Horizon Days"
                     value={horizonDays}
                     onChange={(e) => setHorizonDays(e.target.value)}
-                    className="font-mono"
+                    className="tabular-nums"
                   />
                 </label>
-                <label className="space-y-1">
-                  <span className="text-muted-foreground font-medium">Your Probability (%)</span>
+                <label className="space-y-1.5">
+                  <span className="text-muted-foreground font-medium">Probability (%)</span>
                   <Input
                     type="number"
                     min={1}
@@ -221,15 +265,15 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
                     aria-label="Prediction Probability"
                     value={predictedProbPct}
                     onChange={(e) => setPredictedProbPct(e.target.value)}
-                    className="font-mono"
+                    className="tabular-nums"
                   />
                 </label>
               </div>
-              <label className="block space-y-1">
-                <span className="text-muted-foreground font-medium">Reasoning / Thesis Note</span>
+              <label className="block space-y-1.5">
+                <span className="text-muted-foreground font-medium">Reasoning / thesis note</span>
                 <Input
                   required
-                  placeholder="e.g., Expecting credit widening into next month's CPI"
+                  placeholder="e.g., Expecting credit spread widening around next inflation release"
                   aria-label="Prediction Thesis Note"
                   value={thesisNote}
                   onChange={(e) => setThesisNote(e.target.value)}
@@ -247,48 +291,60 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
       {/* Personal Journal Table */}
       <Card className="min-w-0 overflow-hidden">
         <CardHeader>
-          <CardTitle className="text-base">
+          <CardTitle className="text-lg">
             Your Prediction Journal ({payload.userJournal.length})
           </CardTitle>
         </CardHeader>
         <CardContent className="min-w-0 overflow-x-auto">
           {payload.userJournal.length === 0 ? (
-            <div className="text-muted-foreground py-4 text-center text-xs">
-              No personal predictions logged yet. Add one above to compare your accuracy vs the
-              model!
+            <div className="text-muted-foreground py-6 text-center text-sm">
+              No personal forecasts logged yet. Add one above to compare your accuracy with the
+              model.
             </div>
           ) : (
-            <table className="w-full min-w-[660px] text-left text-xs">
+            <table className="w-full min-w-[700px] text-left text-sm">
               <thead>
-                <tr className="text-muted-foreground border-b">
-                  <th className="py-2 pr-3 font-medium">Date</th>
-                  <th className="py-2 pr-3 font-medium">Call</th>
-                  <th className="py-2 pr-3 font-medium">Horizon</th>
-                  <th className="py-2 pr-3 font-medium">Prob</th>
-                  <th className="py-2 pr-3 font-medium">Thesis</th>
-                  <th className="py-2 pr-3 font-medium">Outcome</th>
-                  <th className="py-2 text-right font-medium">Action</th>
+                <tr className="text-muted-foreground border-b text-xs">
+                  <th className="py-2.5 pr-3 font-medium">Date</th>
+                  <th className="py-2.5 pr-3 font-medium">Outcome forecast</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Horizon</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Your forecast</th>
+                  <th className="py-2.5 pr-3 font-medium">Thesis</th>
+                  <th className="py-2.5 pr-3 font-medium">Outcome</th>
+                  <th className="py-2.5 text-right font-medium">Remove</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y tabular-nums">
                 {payload.userJournal.map((u) => (
                   <tr key={u.id} data-testid={`user-prediction-${u.id}`}>
-                    <td className="py-2 pr-3 font-mono">{u.asOfDate}</td>
-                    <td className="py-2 pr-3">{u.callType}</td>
-                    <td className="py-2 pr-3 font-mono">{u.horizonDays}d</td>
-                    <td className="py-2 pr-3 font-mono">{u.predictedProbPct}%</td>
-                    <td className="max-w-xs truncate py-2 pr-3">{u.thesisNote}</td>
-                    <td className="py-2 pr-3">
+                    <td className="py-2.5 pr-3 font-semibold">{formatAsOf(u.asOfDate)}</td>
+                    <td className="py-2.5 pr-3">{callTypeLabel(u.callType)}</td>
+                    <td className="py-2.5 pr-3 text-right">{formatCount(u.horizonDays, "day")}</td>
+                    <td className="py-2.5 pr-3 text-right">
+                      {formatPercent(u.predictedProbPct, { decimals: 0 })}
+                    </td>
+                    <td className="max-w-xs truncate py-2.5 pr-3">{u.thesisNote}</td>
+                    <td className="py-2.5 pr-3">
                       {u.status === "resolved" ? (
                         <Badge variant={u.outcomeHit ? "success" : "outline"}>
-                          Ret {u.realizedReturnPct}% · MaxDD {u.realizedMaxDdPct}% · Brier{" "}
-                          {u.brierScore}
+                          Return{" "}
+                          {u.realizedReturnPct !== null
+                            ? formatPercent(u.realizedReturnPct, { decimals: 1, signed: true })
+                            : "—"}{" "}
+                          · Max drop{" "}
+                          {u.realizedMaxDdPct !== null
+                            ? formatPercent(u.realizedMaxDdPct, { decimals: 1, signed: true })
+                            : "—"}{" "}
+                          · Brier{" "}
+                          {u.brierScore !== null
+                            ? formatNumber(u.brierScore, { decimals: 3 })
+                            : "—"}
                         </Badge>
                       ) : (
                         <Badge variant="outline">Pending</Badge>
                       )}
                     </td>
-                    <td className="py-2 text-right">
+                    <td className="py-2.5 text-right">
                       <Button
                         type="button"
                         size="sm"
@@ -296,7 +352,10 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
                         onClick={() => handleDeleteUserPred(u.id)}
                         aria-label={`Delete journal prediction ${u.id}`}
                       >
-                        <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                        <Trash2
+                          className="h-4 w-4 text-red-700 dark:text-red-300"
+                          aria-hidden="true"
+                        />
                       </Button>
                     </td>
                   </tr>
@@ -310,44 +369,53 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
       {/* Automated Daily Model Prediction Log */}
       <Card className="min-w-0 overflow-hidden">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <CheckCircle2
+              className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-300"
+              aria-hidden="true"
+            />
             <span>Model Daily Forecast Archive ({payload.entries.length})</span>
           </CardTitle>
         </CardHeader>
         <CardContent className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left text-xs">
+          <table className="w-full min-w-[780px] text-left text-sm">
             <thead>
-              <tr className="text-muted-foreground border-b">
-                <th className="py-2 pr-3 font-medium">As-Of Date</th>
-                <th className="py-2 pr-3 font-medium">Composite</th>
-                <th className="py-2 pr-3 font-medium">SPX</th>
-                <th className="py-2 pr-3 font-medium">P(10% 3M)</th>
-                <th className="py-2 pr-3 font-medium">P(20% 3M)</th>
-                <th className="py-2 pr-3 font-medium">1M Outcome</th>
-                <th className="py-2 pr-3 font-medium">3M Outcome</th>
-                <th className="py-2 font-medium">Status</th>
+              <tr className="text-muted-foreground border-b text-xs">
+                <th className="py-2.5 pr-3 font-medium">As-of date</th>
+                <th className="py-2.5 pr-3 text-right font-medium">Composite risk</th>
+                <th className="py-2.5 pr-3 text-right font-medium">S&amp;P 500</th>
+                <th className="py-2.5 pr-3 text-right font-medium">≥10% drop (3 months)</th>
+                <th className="py-2.5 pr-3 text-right font-medium">≥20% drop (3 months)</th>
+                <th className="py-2.5 pr-3 font-medium">1-month outcome</th>
+                <th className="py-2.5 pr-3 font-medium">3-month outcome</th>
+                <th className="py-2.5 font-medium">Resolution</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y tabular-nums">
               {payload.entries.slice(0, 20).map((r) => (
                 <tr key={r.id}>
-                  <td className="py-2 pr-3 font-mono font-semibold">{r.asOfDate}</td>
-                  <td className="py-2 pr-3 font-mono">{r.compositeScore.toFixed(2)}</td>
-                  <td className="py-2 pr-3 font-mono">{r.spxLevel.toFixed(1)}</td>
-                  <td className="py-2 pr-3 font-mono">{r.p10_3m.toFixed(1)}%</td>
-                  <td className="py-2 pr-3 font-mono">{r.p20_3m.toFixed(1)}%</td>
-                  <td className="py-2 pr-3 font-mono">
+                  <td className="py-2.5 pr-3 font-semibold">{formatAsOf(r.asOfDate)}</td>
+                  <td className="py-2.5 pr-3 text-right">{formatScore(r.compositeScore)}</td>
+                  <td className="py-2.5 pr-3 text-right">
+                    {formatNumber(r.spxLevel, { decimals: 1 })}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right">
+                    {formatPercent(r.p10_3m, { decimals: 1 })}
+                  </td>
+                  <td className="py-2.5 pr-3 text-right">
+                    {formatPercent(r.p20_3m, { decimals: 1 })}
+                  </td>
+                  <td className="py-2.5 pr-3">
                     {r.outcome1mReturnPct !== null
-                      ? `${r.outcome1mReturnPct >= 0 ? "+" : ""}${r.outcome1mReturnPct}% (DD ${r.outcome1mMaxDdPct}%)`
+                      ? `${formatPercent(r.outcome1mReturnPct, { decimals: 1, signed: true })} (max drop ${formatPercent(r.outcome1mMaxDdPct ?? 0, { decimals: 1, signed: true })})`
                       : "Pending"}
                   </td>
-                  <td className="py-2 pr-3 font-mono">
+                  <td className="py-2.5 pr-3">
                     {r.outcome3mReturnPct !== null
-                      ? `${r.outcome3mReturnPct >= 0 ? "+" : ""}${r.outcome3mReturnPct}% (DD ${r.outcome3mMaxDdPct}%)`
+                      ? `${formatPercent(r.outcome3mReturnPct, { decimals: 1, signed: true })} (max drop ${formatPercent(r.outcome3mMaxDdPct ?? 0, { decimals: 1, signed: true })})`
                       : "Pending"}
                   </td>
-                  <td className="py-2">
+                  <td className="py-2.5">
                     <Badge
                       variant={
                         r.status === "resolved"
@@ -357,7 +425,11 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
                             : "outline"
                       }
                     >
-                      {r.status}
+                      {r.status === "partially_resolved"
+                        ? "Partially resolved"
+                        : r.status === "resolved"
+                          ? "Resolved"
+                          : "Pending"}
                     </Badge>
                   </td>
                 </tr>

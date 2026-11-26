@@ -12,16 +12,69 @@ import {
   Send,
   Sparkles,
 } from "lucide-react";
+import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import type { AlertsDashboardPayload } from "@/lib/alerts/engine";
+import { formatCount, formatIndicatorValue, formatNumber } from "@/lib/format";
+import { summarizeAlertsPage } from "@/lib/summary/page-summaries";
 import { formatDisplayTime, type DisplayTimezone } from "@/lib/time/market-hours";
 
 interface AlertsClientProps {
   initialPayload: AlertsDashboardPayload;
   timezone: DisplayTimezone;
+}
+
+function operatorLabel(op: string): string {
+  switch (op) {
+    case "lt":
+      return "below";
+    case "lte":
+      return "at or below";
+    case "gt":
+      return "above";
+    case "gte":
+      return "at or above";
+    case "eq":
+      return "equal to";
+    default:
+      return op;
+  }
+}
+
+function formatAlertSummary(summary: string): string {
+  return summary
+    .replace(/\bthreshold\s+lt\b/gi, "threshold below")
+    .replace(/\bthreshold\s+lte\b/gi, "threshold at or below")
+    .replace(/\bthreshold\s+gt\b/gi, "threshold above")
+    .replace(/\bthreshold\s+gte\b/gi, "threshold at or above")
+    .replace(/\bthreshold\s+eq\b/gi, "threshold equal to")
+    .replace(/(\d+(?:\.\d+)?)\s+%/g, "$1%")
+    .replace(/(^|[\s(])-(\d)/g, "$1−$2");
+}
+
+function deliveryChannelLabel(channel: string, status: string): string {
+  const chName =
+    channel === "in_app"
+      ? "In-app log"
+      : channel === "telegram"
+        ? "Telegram"
+        : channel === "email"
+          ? "Email"
+          : channel;
+  const stLabel =
+    status === "delivered_in_app" || status === "sent"
+      ? "delivered"
+      : status === "simulated_unconfigured"
+        ? "logged locally (channel keys not set)"
+        : status === "skipped_quiet_hours"
+          ? "held for quiet hours"
+          : status === "disabled"
+            ? "disabled"
+            : status.replace(/_/g, " ");
+  return `${chName}: ${stLabel}`;
 }
 
 export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
@@ -76,101 +129,109 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
     }
   }
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight">Alerts & Briefings</h1>
-            {payload.quietHoursActiveNow ? (
-              <Badge variant="warning">Quiet Hours Active</Badge>
-            ) : (
-              <Badge variant="success">Alerts Active</Badge>
-            )}
-          </div>
-          <p className="text-muted-foreground text-sm">
-            Automated market-risk thresholds, Telegram/Email delivery with quiet hours, and archived
-            Morning Brief & NYSE Pre-Open Notes.
-          </p>
-        </div>
+  const enabledRules = payload.rules.filter((r) => r.enabled).length;
+  const pageSummary = summarizeAlertsPage({
+    enabledRules,
+    firedCount: payload.events.length,
+    quietHoursEnabled: payload.settings.quietHoursEnabled,
+  });
+  const tzDisplay = timezone === "America/New_York" ? "US Eastern Time" : "Hong Kong Time";
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            disabled={busyAction !== null}
-            onClick={() =>
-              postAlertAction(
-                { action: "evaluate" },
-                "Evaluated all alert rules against current market values.",
-                "evaluate"
-              )
-            }
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${busyAction === "evaluate" ? "animate-spin" : ""}`}
-              aria-hidden="true"
-            />
-            <span>Evaluate Rules Now</span>
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            data-testid="send-test-alert-btn"
-            disabled={busyAction !== null}
-            onClick={() =>
-              postAlertAction(
-                { action: "test_alert" },
-                "Test alert fired and logged across active notification channels.",
-                "test_alert"
-              )
-            }
-          >
-            <Send className="h-4 w-4" aria-hidden="true" />
-            <span>Send Test Alert</span>
-          </Button>
-        </div>
-      </div>
+  return (
+    <div className="min-w-0 space-y-6">
+      <PageHeaderSummary
+        title="Alerts & Briefings"
+        subtitle="Automated risk threshold alerts, Telegram and Email delivery settings with quiet hours, and scheduled market briefings."
+        todaySummary={pageSummary}
+        badges={
+          payload.quietHoursActiveNow ? (
+            <Badge variant="warning">Quiet hours active</Badge>
+          ) : (
+            <Badge variant="success">Alerts active</Badge>
+          )
+        }
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={busyAction !== null}
+              onClick={() =>
+                postAlertAction(
+                  { action: "evaluate" },
+                  "Evaluated all alert rules against current market values.",
+                  "evaluate"
+                )
+              }
+            >
+              <RefreshCw
+                className={`h-4 w-4 ${busyAction === "evaluate" ? "animate-spin" : ""}`}
+                aria-hidden="true"
+              />
+              <span>Evaluate rules now</span>
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              data-testid="send-test-alert-btn"
+              disabled={busyAction !== null}
+              onClick={() =>
+                postAlertAction(
+                  { action: "test_alert" },
+                  "Test alert fired and logged across active notification channels.",
+                  "test_alert"
+                )
+              }
+            >
+              <Send className="h-4 w-4" aria-hidden="true" />
+              <span>Send test alert</span>
+            </Button>
+          </div>
+        }
+      />
 
       {bannerMsg ? (
         <div
           data-testid="alerts-status-banner"
-          className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200"
+          className="rounded-lg border border-emerald-600/35 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-950 dark:text-emerald-200"
         >
           {bannerMsg}
         </div>
       ) : null}
       {errorMsg ? (
-        <div className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300">
+        <div className="rounded-lg border border-red-600/40 bg-red-500/10 px-4 py-3 text-sm font-medium text-red-700 dark:text-red-300">
           {errorMsg}
         </div>
       ) : null}
 
       {/* Delivery Channels & Schedule Overview */}
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid items-start gap-6 md:grid-cols-3">
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <MessageSquare className="h-4 w-4 text-sky-500" aria-hidden="true" />
+            <CardTitle className="flex items-center gap-2 text-base">
+              <MessageSquare
+                className="h-4 w-4 text-sky-700 dark:text-sky-300"
+                aria-hidden="true"
+              />
               <span>Telegram Bot</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
+          <CardContent className="space-y-3 text-sm">
             <Badge variant={payload.channelStatus.telegramConfigured ? "success" : "outline"}>
               {payload.channelStatus.telegramConfigured
-                ? "Bot Key & Chat ID Configured"
-                : "Simulated in In-App Log (keys optional)"}
+                ? "Bot token and chat ID configured"
+                : "Logged locally only (optional keys not set)"}
             </Badge>
             <label className="flex items-center justify-between pt-1">
-              <span>Enable Telegram routing</span>
+              <span>Enable Telegram delivery</span>
               <input
                 type="checkbox"
                 checked={payload.settings.telegramEnabled}
                 onChange={(e) =>
                   patchAlerts(
                     { settings: { telegramEnabled: e.target.checked } },
-                    "Updated Telegram preference.",
+                    "Updated Telegram delivery preference.",
                     "tg-toggle"
                   )
                 }
@@ -181,26 +242,26 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Mail className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Mail className="h-4 w-4 text-emerald-700 dark:text-emerald-300" aria-hidden="true" />
               <span>Email (Resend API)</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
+          <CardContent className="space-y-3 text-sm">
             <Badge variant={payload.channelStatus.emailConfigured ? "success" : "outline"}>
               {payload.channelStatus.emailConfigured
-                ? "Resend Key & Recipient Configured"
-                : "Simulated in In-App Log (keys optional)"}
+                ? "Resend key and recipient configured"
+                : "Logged locally only (optional keys not set)"}
             </Badge>
             <label className="flex items-center justify-between pt-1">
-              <span>Enable Email routing</span>
+              <span>Enable Email delivery</span>
               <input
                 type="checkbox"
                 checked={payload.settings.emailEnabled}
                 onChange={(e) =>
                   patchAlerts(
                     { settings: { emailEnabled: e.target.checked } },
-                    "Updated Email preference.",
+                    "Updated Email delivery preference.",
                     "email-toggle"
                   )
                 }
@@ -211,24 +272,24 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
 
         <Card>
           <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-sm">
-              <Clock className="h-4 w-4 text-amber-500" aria-hidden="true" />
-              <span>Quiet Hours & Schedule</span>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Clock className="h-4 w-4 text-amber-700 dark:text-amber-300" aria-hidden="true" />
+              <span>Quiet Hours &amp; Schedule</span>
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2 text-xs">
-            <div>
-              Quiet Window:{" "}
-              <span className="font-mono font-semibold">
-                {String(payload.settings.quietHoursStartHkt).padStart(2, "0")}:00 –{" "}
-                {String(payload.settings.quietHoursEndHkt).padStart(2, "0")}:00 HKT
-              </span>
+          <CardContent className="space-y-3 text-sm">
+            <div className="tabular-nums">
+              Quiet window:{" "}
+              <strong>
+                {String(payload.settings.quietHoursStartHkt).padStart(2, "0")}:00 to{" "}
+                {String(payload.settings.quietHoursEndHkt).padStart(2, "0")}:00 Hong Kong Time
+              </strong>
             </div>
-            <div className="text-muted-foreground text-[11px]">
-              Morning Brief: 07:30 HKT · Pre-Open: {payload.preOpenSchedule.preOpenHktLabel}
+            <div className="text-muted-foreground text-xs">
+              Morning brief: 07:30 HKT · Pre-open note: {payload.preOpenSchedule.preOpenHktLabel}
             </div>
             <label className="flex items-center justify-between pt-1">
-              <span>Respect Quiet Hours (non-critical)</span>
+              <span>Respect quiet hours for non-critical alerts</span>
               <input
                 type="checkbox"
                 checked={payload.settings.quietHoursEnabled}
@@ -248,25 +309,28 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
       {/* Fired Alert Events Archive */}
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <BellRing className="h-4 w-4 text-amber-500" aria-hidden="true" />
-            <span>Fired Alerts & Delivery Log ({payload.events.length})</span>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <BellRing
+              className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300"
+              aria-hidden="true"
+            />
+            <span>Fired Alerts &amp; Delivery Log ({payload.events.length})</span>
           </CardTitle>
         </CardHeader>
-        <CardContent className="space-y-2 text-xs">
+        <CardContent className="space-y-3 text-sm">
           {payload.events.length === 0 ? (
             <div className="text-muted-foreground py-4 text-center">
-              No alert events fired yet. Click &ldquo;Send Test Alert&rdquo; or &ldquo;Evaluate
-              Rules Now&rdquo; above.
+              No alert events fired yet. Use &ldquo;Send test alert&rdquo; or &ldquo;Evaluate rules
+              now&rdquo; above.
             </div>
           ) : (
             payload.events.map((ev) => (
               <div
                 key={ev.id}
                 data-testid={`alert-event-${ev.id}`}
-                className="bg-muted/25 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                className="bg-muted/25 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border p-3.5"
               >
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge
                       variant={
@@ -277,26 +341,32 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
                             : "info"
                       }
                     >
-                      {ev.severity.toUpperCase()}
+                      {ev.severity === "critical"
+                        ? "Critical"
+                        : ev.severity === "high"
+                          ? "High priority"
+                          : "Info"}
                     </Badge>
                     <span className="font-semibold">{ev.ruleLabel}</span>
-                    {ev.isTest ? <Badge variant="outline">TEST</Badge> : null}
+                    {ev.isTest ? <Badge variant="outline">Test</Badge> : null}
                   </div>
-                  <p className="text-muted-foreground">{ev.summary}</p>
-                  <div className="text-muted-foreground flex flex-wrap gap-2 text-[11px]">
+                  <p className="text-muted-foreground leading-relaxed">
+                    {formatAlertSummary(ev.summary)}
+                  </p>
+                  <div className="text-muted-foreground flex flex-wrap items-center gap-2 text-xs">
                     <span>
-                      {formatDisplayTime(ev.triggeredAtUtc, timezone)} ({timezone})
+                      {formatDisplayTime(ev.triggeredAtUtc, timezone)} ({tzDisplay})
                     </span>
                     {Object.entries(ev.deliveryStatus).map(([ch, st]) => (
-                      <span key={ch} className="font-mono">
-                        {ch}: {st}
-                      </span>
+                      <Badge key={ch} variant="outline" className="text-xs font-normal">
+                        {deliveryChannelLabel(ch, st)}
+                      </Badge>
                     ))}
                   </div>
                 </div>
                 {ev.acknowledgedAtUtc ? (
-                  <Badge variant="success" className="gap-1">
-                    <CheckCircle2 className="h-3 w-3" />
+                  <Badge variant="success" className="gap-1.5">
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Acknowledged</span>
                   </Badge>
                 ) : (
@@ -324,31 +394,31 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
       {/* Alert Rules Matrix */}
       <Card className="min-w-0 overflow-hidden">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
-            <Bell className="h-4 w-4 text-sky-500" aria-hidden="true" />
-            <span>Configured Risk & Macro Alert Rules ({payload.rules.length})</span>
+          <CardTitle className="flex items-center gap-2 text-lg">
+            <Bell className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300" aria-hidden="true" />
+            <span>Configured Risk &amp; Macro Alert Rules ({payload.rules.length})</span>
           </CardTitle>
-          <CardDescription className="text-xs">
-            Adjust thresholds or enable/disable rules interactively. Current market values reflect
-            live ingested series.
+          <CardDescription className="text-sm">
+            Enable rules or update thresholds. Live readings come from the latest verified market
+            feeds.
           </CardDescription>
         </CardHeader>
         <CardContent className="min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[680px] text-left text-xs">
+          <table className="w-full min-w-[700px] text-left text-sm">
             <thead>
-              <tr className="text-muted-foreground border-b">
-                <th className="py-2 pr-3 font-medium">Enabled</th>
-                <th className="py-2 pr-3 font-medium">Rule</th>
-                <th className="py-2 pr-3 font-medium">Live Value</th>
-                <th className="py-2 pr-3 font-medium">Threshold</th>
-                <th className="py-2 pr-3 font-medium">Cooldown</th>
-                <th className="py-2 font-medium">Status</th>
+              <tr className="text-muted-foreground border-b text-xs">
+                <th className="py-2.5 pr-3 font-medium">Enabled</th>
+                <th className="py-2.5 pr-3 font-medium">Rule</th>
+                <th className="py-2.5 pr-3 text-right font-medium">Live reading</th>
+                <th className="py-2.5 pr-3 font-medium">Trigger threshold</th>
+                <th className="py-2.5 pr-3 text-right font-medium">Cooldown</th>
+                <th className="py-2.5 font-medium">Status</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y tabular-nums">
               {payload.rules.map((r) => (
                 <tr key={r.id}>
-                  <td className="py-2 pr-3">
+                  <td className="py-2.5 pr-3">
                     <input
                       type="checkbox"
                       aria-label={`Toggle ${r.label}`}
@@ -362,13 +432,17 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
                       }
                     />
                   </td>
-                  <td className="py-2 pr-3 font-medium">{r.label}</td>
-                  <td className="py-2 pr-3 font-mono">
-                    {r.currentValue !== null ? `${r.currentValue} ${r.unit}` : "N/A"}
+                  <td className="py-2.5 pr-3 font-medium">{r.label}</td>
+                  <td className="py-2.5 pr-3 text-right">
+                    {r.currentValue !== null
+                      ? formatIndicatorValue(r.currentValue, r.unit)
+                      : "Unavailable"}
                   </td>
-                  <td className="py-2 pr-3">
-                    <div className="flex items-center gap-1 font-mono">
-                      <span>{r.operator}</span>
+                  <td className="py-2.5 pr-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground text-xs">
+                        {operatorLabel(r.operator)}
+                      </span>
                       <Input
                         type="number"
                         step="0.05"
@@ -384,15 +458,17 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
                             );
                           }
                         }}
-                        className="h-7 w-20 font-mono text-xs"
+                        className="h-8 w-24 text-sm tabular-nums"
                       />
-                      <span>{r.unit}</span>
+                      <span className="text-muted-foreground text-xs">{r.unit}</span>
                     </div>
                   </td>
-                  <td className="py-2 pr-3 font-mono">{r.cooldownMinutes}m</td>
-                  <td className="py-2">
+                  <td className="py-2.5 pr-3 text-right">
+                    {formatCount(r.cooldownMinutes, "minute")}
+                  </td>
+                  <td className="py-2.5">
                     {r.wouldTriggerNow ? (
-                      <Badge variant="danger">Breached</Badge>
+                      <Badge variant="danger">Triggered</Badge>
                     ) : (
                       <Badge variant="outline">Normal</Badge>
                     )}
@@ -407,16 +483,18 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
       {/* Briefings Archive & Scheduled Generation */}
       <Card>
         <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Sparkles className="h-4 w-4 text-sky-500" aria-hidden="true" />
+              <CardTitle className="flex items-center gap-2 text-lg">
+                <Sparkles
+                  className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-300"
+                  aria-hidden="true"
+                />
                 <span>Scheduled Briefings Archive</span>
               </CardTitle>
-              <CardDescription className="text-xs">
-                Morning Brief (07:30 HKT) & NYSE Pre-Open Note (
-                {payload.preOpenSchedule.preOpenHktLabel}). Facts come strictly from verified JSON
-                snapshots.
+              <CardDescription className="text-sm">
+                Morning Brief (07:30 HKT) and US Pre-Open Note (
+                {payload.preOpenSchedule.preOpenHktLabel}). Facts come strictly from stored data.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -433,7 +511,7 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
                   )
                 }
               >
-                Generate Morning Brief
+                Generate morning brief
               </Button>
               <Button
                 type="button"
@@ -448,34 +526,34 @@ export function AlertsClient({ initialPayload, timezone }: AlertsClientProps) {
                   )
                 }
               >
-                Generate Pre-Open Note
+                Generate pre-open note
               </Button>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="space-y-3 text-xs">
+        <CardContent className="space-y-4 text-sm">
           {payload.briefings.map((b, idx) => (
             <div
               key={`${b.briefingDate}-${b.kind}-${idx}`}
-              className="bg-muted/20 space-y-1.5 rounded-lg border p-3"
+              className="bg-muted/20 space-y-2 rounded-lg border p-4"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={b.kind === "preopen" ? "info" : "success"}>
                     {b.kind === "preopen"
-                      ? "Pre-Open Note"
+                      ? "Pre-open note"
                       : b.kind === "manual"
-                        ? "Manual Brief"
-                        : "Morning Brief"}
+                        ? "Manual brief"
+                        : "Morning brief"}
                   </Badge>
                   <span className="font-semibold">{b.headline}</span>
                 </div>
-                <span className="text-muted-foreground font-mono text-[11px]">
-                  {formatDisplayTime(b.generatedAtUtc, timezone)} ({timezone})
+                <span className="text-muted-foreground text-xs tabular-nums">
+                  {formatDisplayTime(b.generatedAtUtc, timezone)} ({tzDisplay})
                 </span>
               </div>
-              <pre className="text-muted-foreground font-sans leading-relaxed whitespace-pre-wrap">
-                {b.markdownBody}
+              <pre className="text-muted-foreground prose-measure font-sans leading-relaxed whitespace-pre-wrap">
+                {formatNumber(0, { decimals: 0 }) === "0" ? b.markdownBody : b.markdownBody}
               </pre>
             </div>
           ))}

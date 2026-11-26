@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import {
+  DETAIL_MODE_COOKIE_NAME,
   THEME_COOKIE_NAME,
   TZ_COOKIE_NAME,
   getUiPreferences,
@@ -11,6 +12,7 @@ import { isRequestHttps } from "@/lib/time/market-hours";
 const PreferencesPatchSchema = z.object({
   timezone: z.enum(["Asia/Hong_Kong", "America/New_York"]).optional(),
   theme: z.enum(["dark", "light"]).optional(),
+  detailMode: z.enum(["simple", "detailed"]).optional(),
 });
 
 export async function PATCH(req: NextRequest) {
@@ -30,6 +32,7 @@ export async function PATCH(req: NextRequest) {
   const nextPrefs = {
     timezone: parsed.data.timezone ?? current.timezone,
     theme: parsed.data.theme ?? current.theme,
+    detailMode: parsed.data.detailMode ?? current.detailMode,
   };
 
   saveUiPreferencesToDb(nextPrefs);
@@ -49,6 +52,14 @@ export async function PATCH(req: NextRequest) {
   response.cookies.set({
     name: THEME_COOKIE_NAME,
     value: nextPrefs.theme,
+    sameSite: "lax",
+    secure,
+    path: "/",
+    maxAge: oneYear,
+  });
+  response.cookies.set({
+    name: DETAIL_MODE_COOKIE_NAME,
+    value: nextPrefs.detailMode,
     sameSite: "lax",
     secure,
     path: "/",

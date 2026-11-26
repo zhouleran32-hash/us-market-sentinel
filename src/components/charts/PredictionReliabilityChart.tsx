@@ -1,7 +1,18 @@
 "use client";
 
 import * as React from "react";
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  LabelList,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { formatPercent } from "@/lib/format";
 import type { ReliabilityBinRow } from "@/lib/predictions/engine";
 
 const subscribeNoop = () => () => {};
@@ -19,6 +30,8 @@ export function PredictionReliabilityChart({ bins }: { bins: ReliabilityBinRow[]
   const chartData = bins.map((b) => ({
     ...b,
     observedPct: b.observedRatePct ?? 0,
+    midpointLabel: `${b.midpointPct.toFixed(0)}%`,
+    observedLabel: b.observedRatePct !== null ? `${b.observedRatePct.toFixed(0)}%` : "",
   }));
 
   return (
@@ -29,36 +42,78 @@ export function PredictionReliabilityChart({ bins }: { bins: ReliabilityBinRow[]
         {bins
           .map(
             (b) =>
-              `${b.binLabel}: ${b.observedRatePct !== null ? `${b.observedRatePct}%` : "no data"} (${b.count} obs)`
+              `${b.binLabel}: ${b.observedRatePct !== null ? `${b.observedRatePct}%` : "no data"} (${b.count} observations)`
           )
           .join("; ")}
       </div>
-      <div className="h-60 w-full min-w-0">
+      <div className="text-muted-foreground h-64 w-full min-w-0">
         {isMounted ? (
-          <ResponsiveContainer width="100%" height={240} minWidth={0}>
-            <BarChart data={chartData} margin={{ top: 10, right: 12, left: 0, bottom: 8 }}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-              <XAxis dataKey="binLabel" tick={{ fontSize: 11 }} />
-              <YAxis domain={[0, 100]} tickFormatter={(v) => `${v}%`} tick={{ fontSize: 11 }} />
-              <Tooltip
-                formatter={(v, name) => [
-                  `${Number(v).toFixed(1)}%`,
-                  name === "observedPct" ? "Observed Hit Rate" : "Perfect Calibration Reference",
-                ]}
-                contentStyle={{
-                  backgroundColor: "rgba(15, 23, 42, 0.95)",
-                  borderColor: "rgba(148, 163, 184, 0.3)",
-                  borderRadius: "8px",
-                  fontSize: "12px",
-                  color: "#f8fafc",
+          <ResponsiveContainer width="100%" height={256} minWidth={0}>
+            <BarChart data={chartData} margin={{ top: 20, right: 16, left: 10, bottom: 20 }}>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.22} />
+              <XAxis
+                dataKey="binLabel"
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                label={{
+                  value: "Predicted probability range",
+                  position: "insideBottom",
+                  offset: -12,
+                  fill: "currentColor",
+                  fontSize: 12,
                 }}
               />
-              <Bar dataKey="midpointPct" name="midpointPct" fill="#475569" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="observedPct" name="observedPct" fill="#38bdf8" radius={[4, 4, 0, 0]} />
+              <YAxis
+                domain={[0, 100]}
+                tickFormatter={(v) => formatPercent(Number(v), { decimals: 0 })}
+                tick={{ fontSize: 12, fill: "currentColor" }}
+                width={52}
+                label={{
+                  value: "Rate (%)",
+                  angle: -90,
+                  position: "insideLeft",
+                  style: { textAnchor: "middle", fill: "currentColor", fontSize: 12 },
+                }}
+              />
+              <Tooltip
+                formatter={(v, name) => [
+                  formatPercent(Number(v), { decimals: 1 }),
+                  name === "observedPct" ? "Observed hit rate" : "Ideal calibration target",
+                ]}
+                contentStyle={{
+                  backgroundColor: "var(--card)",
+                  borderColor: "var(--border)",
+                  borderRadius: "8px",
+                  fontSize: "13px",
+                  color: "var(--foreground)",
+                }}
+              />
+              <Legend
+                verticalAlign="top"
+                height={28}
+                formatter={(value) => (
+                  <span className="text-foreground text-xs">
+                    {value === "observedPct" ? "Observed frequency" : "Ideal calibration"}
+                  </span>
+                )}
+              />
+              <Bar dataKey="midpointPct" name="midpointPct" fill="#64748b" radius={[4, 4, 0, 0]}>
+                <LabelList
+                  dataKey="midpointLabel"
+                  position="top"
+                  style={{ fontSize: 11, fill: "currentColor" }}
+                />
+              </Bar>
+              <Bar dataKey="observedPct" name="observedPct" fill="#0284c7" radius={[4, 4, 0, 0]}>
+                <LabelList
+                  dataKey="observedLabel"
+                  position="top"
+                  style={{ fontSize: 11, fill: "currentColor" }}
+                />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         ) : (
-          <div className="bg-muted/20 text-muted-foreground flex h-full items-center justify-center rounded-lg border text-xs">
+          <div className="bg-muted/20 text-muted-foreground flex h-full items-center justify-center rounded-lg border text-sm">
             Loading reliability calibration chart...
           </div>
         )}

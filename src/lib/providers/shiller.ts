@@ -194,17 +194,25 @@ export function parseShillerWorkbook(buffer: ArrayBuffer): ParsedShillerWorkbook
   };
 }
 
+export function extractShillerUrlsFromHtml(html: string): string[] {
+  const candidates: string[] = [];
+  const matches = html.match(/(?:https?:)?\/\/[^"'\s<>]+ie_data\.xls[^"'\s<>]*/gi);
+  if (matches) {
+    for (const m of matches) {
+      const normalized = (m.startsWith("//") ? `https:${m}` : m).replace(/&amp;/g, "&");
+      if (!candidates.includes(normalized)) candidates.push(normalized);
+    }
+  }
+  return candidates;
+}
+
 async function resolveShillerXlsUrl(): Promise<string[]> {
   const candidates: string[] = [];
   try {
     const htmlRes = await fetchWithRetry(SHILLER_LANDING_URL, { timeoutMs: 8_000, retries: 0 });
     if (htmlRes.ok) {
-      const matches = htmlRes.text.match(/https?:\/\/[^"'\s<>]+ie_data\.xls[^"'\s<>]*/gi);
-      if (matches) {
-        for (const m of matches) {
-          const clean = m.replace(/&amp;/g, "&");
-          if (!candidates.includes(clean)) candidates.push(clean);
-        }
+      for (const url of extractShillerUrlsFromHtml(htmlRes.text)) {
+        if (!candidates.includes(url)) candidates.push(url);
       }
     }
   } catch {
