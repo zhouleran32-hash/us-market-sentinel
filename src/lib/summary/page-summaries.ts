@@ -196,3 +196,11 @@ export function summarizeQuantLabPage(
   const statusState = serviceOnline ? "service online" : "showing cached fits (service offline)";
   return `${consensus.stressCount} of ${consensus.totalModels} experimental models signal Stress (${consensus.watchCount} Watch) with ${consensus.strongEvidenceCount} showing Strong out-of-sample evidence (${statusState}).`;
 }
+
+export function summarizeThreeDLabPage(params: {
+  sceneCount: number;
+  activeSceneTitle: string;
+  activeSourceTag: string;
+}): string {
+  return `Exploring ${params.sceneCount} interactive 3D market geometries built strictly from observed historical and options data, currently inspecting ${params.activeSceneTitle} (${params.activeSourceTag}).`;
+}

@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.11.0] - 2026-11-27 (Phase 11: 3D Lab — Interactive Market Geometries & WebGL Fallbacks)
+### Added
+- **3D Libraries & Catalog Expansion (`package.json`, `THIRD_PARTY.md`, `src/config/series-catalog.ts`, `src/lib/ingestion/demo-data.ts`):**
+  - Pinned MIT-licensed `three@0.187.0`, `@react-three/fiber@9.8.2`, `@react-three/drei@10.7.9`, and `@types/three@0.187.0` cleanly with React 19 support; updated `THIRD_PARTY.md`.
+  - Expanded FRED Treasury catalog tenors to full 11-point maturity curve (`1M`, `3M`, `6M`, `1Y`, `2Y`, `3Y`, `5Y`, `7Y`, `10Y`, `20Y`, `30Y`).
+- **Seven Interactive Scenes (`src/lib/three/`, `/3d-lab`, `/api/3d-lab`):**
+  1. `crash-landscape` (`MARKET + MODEL`): Kernel-smoothed 3-month 10%+ drop probability surface across `Baa–10Y × VIX`, `CAPE × VIX`, and `10Y–2Y Slope × Baa–10Y` with strict `>= 15` weekly observation cell masking (no extrapolation), 60-day animated trajectory tail, and 20%+ crash dots.
+  2. `iv-surface` (`MARKET` / `MODEL` Heston fallback): Multi-expiry `SPY` and `QQQ` OTM option points with fitted SVI smiles, 25-delta skew, ATM term slope, and skew-steepening alerts (clearly badged `MODEL` Heston illustration when live chains are unavailable).
+  3. `yield-curve` (`MARKET`): 5-year US Treasury surface highlighting inverted curve dates beside exact Jacobi covariance PCA charts (`Level`, `Slope`, `Curvature`).
+  4. `path-cloud` (`MODEL`): Kernel return density ribbons across 5 to 252 trading days with `-10%/-20%/-30%` touch planes, Monte Carlo vs Historical Analogs toggle, and Fokker-Planck equation guide.
+  5. `market-coupling` (`MARKET`): 11×11 SPDR sector ETF 60-day rolling correlation bars animated over time beside the Absorption Ratio and Marchenko-Pastur eigenvalue spectrum.
+  6. `phase-space` (`MARKET`): S&P 500 trajectory since 1990 across 20-day realized volatility, 20-day return, and drawdown from peak with crash highlights and historical analog ghost trails.
+  7. `option-surface` (`MODEL`): Black-Scholes strategy P&L surface across underlying price and DTE decay with breakeven ridge and live IV / interest-rate sliders integrated directly into **Payoff Lab** (`/opportunities`) and `/3d-lab`.
+- **Performance, Accessibility & Fallback Guards (`src/components/three/ThreeSceneViewport.tsx`, `Scene2DFallback.tsx`):**
+  - Strictly lazy-loaded (`next/dynamic(..., { ssr: false })`), capped well below `80×80` meshes with automatic half-resolution scaling under `30 fps`, paused off-screen (`IntersectionObserver`) and on hidden tabs (`visibilitychange`), `prefers-reduced-motion` static slider lock, damped `OrbitControls` with `Front`/`Top`/`Side`/`Reset`, raycast hover readouts, `Save PNG`, semantic `aria-live` summaries, and automatic interactive 2D SVG/Heatmap fallback when WebGL is disabled.
+- **Verification (`tests/unit/three-lab.test.ts`, `tests/e2e/shell.spec.ts`):** Added unit tests proving strict `< 15` observation masked-cell non-extrapolation, Jacobi PCA exactness, Heston `MODEL` badge labeling, and all 7 scene builders; extended Playwright E2E coverage across `/3d-lab` and the 2D fallback toggle.
+
 ## [0.10.0] - 2026-11-26 (Phase 10: Experimental Quant Lab — 10 Core Models & Walk-Forward Testing)
 ### Added
 - **Python 3.12 Quantitative Microservice (`/quant-service`):**

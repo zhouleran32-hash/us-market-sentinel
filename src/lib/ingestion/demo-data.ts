@@ -63,9 +63,17 @@ export function buildDemoSeriesMap(): Map<string, Array<{ observedAt: string; va
   makeSeries("fred:BAMLH0A3HYC", 765, -0.4, 28, 420);
   makeSeries("fred:BAMLC0A0CM", 86, -0.05, 5, 420);
   makeSeries("fred:BAA10Y", 164, -0.05, 8, 420);
+  makeSeries("fred:DGS30", 4.46, 0.001, 0.08, 420);
+  makeSeries("fred:DGS20", 4.52, 0.001, 0.08, 420);
   makeSeries("fred:DGS10", 4.28, 0.001, 0.08, 420);
+  makeSeries("fred:DGS7", 4.21, 0.001, 0.08, 420);
+  makeSeries("fred:DGS5", 4.16, 0.001, 0.08, 420);
+  makeSeries("fred:DGS3", 4.14, 0.001, 0.08, 420);
   makeSeries("fred:DGS2", 4.19, 0.001, 0.09, 420);
+  makeSeries("fred:DGS1", 4.31, -0.0005, 0.07, 420);
+  makeSeries("fred:DGS6MO", 4.42, -0.001, 0.05, 420);
   makeSeries("fred:DGS3MO", 4.52, -0.001, 0.04, 420);
+  makeSeries("fred:DGS1MO", 4.59, -0.001, 0.04, 420);
   makeSeries("fred:DFF", 4.58, -0.001, 0.02, 420);
   makeSeries("fred:T10Y2Y", 0.09, 0.001, 0.04, 420);
   makeSeries("fred:T10Y3M", -0.24, 0.001, 0.05, 420);
@@ -372,9 +380,11 @@ export function buildDemoHistorySeriesMap(): Map<
       observedAt: iso,
       value: Math.round((165 + stress * 210 + 18 * Math.cos(yf * 5.2)) * 100) / 100,
     });
+    // Include realistic 2022-2024 tightening cycle inversion so trailing-5Y DEMO surface spans both regimes
+    const inv2023 = -1.55 * Math.exp(-Math.pow((yf - 2023.4) / 0.85, 2));
     curvePts.push({
       observedAt: iso,
-      value: Math.round((0.85 - stress * 1.45 + 0.3 * Math.sin(yf * 1.9)) * 100) / 100,
+      value: Math.round((0.85 - stress * 1.45 + 0.3 * Math.sin(yf * 1.9) + inv2023) * 100) / 100,
     });
     dgs10Pts.push({
       observedAt: iso,
@@ -405,6 +415,26 @@ export function buildDemoHistorySeriesMap(): Map<
   map.set("fred:BAA10Y", baaPts);
   map.set("fred:T10Y2Y", curvePts);
   map.set("fred:DGS10", dgs10Pts);
+  const tenorOffsets: Array<[string, number]> = [
+    ["fred:DGS1MO", 1.38],
+    ["fred:DGS3MO", 1.3],
+    ["fred:DGS6MO", 1.22],
+    ["fred:DGS1", 1.12],
+    ["fred:DGS2", 1.0],
+    ["fred:DGS3", 0.78],
+    ["fred:DGS5", 0.45],
+    ["fred:DGS7", 0.2],
+    ["fred:DGS20", -0.24],
+    ["fred:DGS30", -0.35],
+  ];
+  for (const [sid, slopeW] of tenorOffsets) {
+    const pts = dgs10Pts.map((pt, idx) => {
+      const slope = curvePts[idx]?.value ?? 0.5;
+      const val = Math.max(0.05, Math.round((pt.value - slope * slopeW) * 100) / 100);
+      return { observedAt: pt.observedAt, value: val };
+    });
+    map.set(sid, pts);
+  }
   map.set("fred:UNRATE", unratePts);
   map.set("fred:SAHMREALTIME", sahmPts);
   map.set("fred:CPIAUCSL", cpiPts);

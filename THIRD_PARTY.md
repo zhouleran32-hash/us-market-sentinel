@@ -13,6 +13,9 @@ All dependencies used by Crash-Risk Command Center are locally installed, audite
 | `zod`                      | 4.6.7   | MIT        | Runtime schema validation on external market, news, and quant payloads            |
 | `lightweight-charts`       | 5.3.0   | Apache-2.0 | Interactive financial price charts                                                |
 | `recharts`                 | 3.11.1  | MIT        | Dashboard bar, line, calibration, and quant diagnostic charts                     |
+| `three`                    | 0.187.0 | MIT        | WebGL 3D engine for lazy-loaded interactive surfaces in 3D Lab                    |
+| `@react-three/fiber`       | 9.8.2   | MIT        | Declarative React 19 renderer wrapping `three`                                    |
+| `@react-three/drei`        | 10.7.9  | MIT        | Damped OrbitControls and helpers for 3D Lab scenes                                |
 | `katex`                    | 0.19.1  | MIT        | Local mathematical typesetting for Quant Lab equations                            |
 | `node-cron`                | 4.6.0   | ISC        | In-process local scheduler for market ingestion, news, backups, and quant caching |
 | `yahoo-finance2`           | 4.0.6   | MIT        | Free historical quotes and fundamentals adapter                                   |
@@ -24,17 +27,17 @@ All dependencies used by Crash-Risk Command Center are locally installed, audite
 
 ### JavaScript Development & Test Tooling
 
-| Package                                                                                                        | Version         | License    | Purpose                                                                                                     |
-| :------------------------------------------------------------------------------------------------------------- | :-------------- | :--------- | :---------------------------------------------------------------------------------------------------------- |
-| `typescript`                                                                                                   | 6.0.3           | Apache-2.0 | Strict compile-time type checking                                                                           |
-| `vitest`                                                                                                       | 4.1.12          | MIT        | Fast TypeScript unit and regression tests                                                                   |
-| `@playwright/test`                                                                                             | 1.65.1          | Apache-2.0 | End-to-end headless browser & layout verification                                                           |
-| `tailwindcss` / `@tailwindcss/postcss`                                                                         | 4.3.5           | MIT        | Utility CSS design system compilation                                                                       |
-| `eslint` / `eslint-config-next`                                                                                | 9.39.5 / 16.4.6 | MIT        | Static code quality checks                                                                                  |
-| `prettier` / `prettier-plugin-tailwindcss`                                                                     | 3.10.1 / 0.8.1  | MIT        | Consistent formatting across TypeScript and CSS                                                             |
-| `drizzle-kit`                                                                                                  | 0.31.11         | MIT        | Local SQLite schema tooling (`npm audit` notes transitive `esbuild` moderate alert confined to dev tooling) |
-| `tsx`                                                                                                          | 4.23.15         | MIT        | Running TypeScript maintenance scripts locally                                                              |
-| `@types/katex`, `@types/better-sqlite3`, `@types/node`, `@types/node-cron`, `@types/react`, `@types/react-dom` | pinned          | MIT        | TypeScript ambient declarations                                                                             |
+| Package                                                                                                                        | Version         | License    | Purpose                                                                                                     |
+| :----------------------------------------------------------------------------------------------------------------------------- | :-------------- | :--------- | :---------------------------------------------------------------------------------------------------------- |
+| `typescript`                                                                                                                   | 6.0.3           | Apache-2.0 | Strict compile-time type checking                                                                           |
+| `vitest`                                                                                                                       | 4.1.12          | MIT        | Fast TypeScript unit and regression tests                                                                   |
+| `@playwright/test`                                                                                                             | 1.65.1          | Apache-2.0 | End-to-end headless browser & layout verification                                                           |
+| `tailwindcss` / `@tailwindcss/postcss`                                                                                         | 4.3.5           | MIT        | Utility CSS design system compilation                                                                       |
+| `eslint` / `eslint-config-next`                                                                                                | 9.39.5 / 16.4.6 | MIT        | Static code quality checks                                                                                  |
+| `prettier` / `prettier-plugin-tailwindcss`                                                                                     | 3.10.1 / 0.8.1  | MIT        | Consistent formatting across TypeScript and CSS                                                             |
+| `drizzle-kit`                                                                                                                  | 0.31.11         | MIT        | Local SQLite schema tooling (`npm audit` notes transitive `esbuild` moderate alert confined to dev tooling) |
+| `tsx`                                                                                                                          | 4.23.15         | MIT        | Running TypeScript maintenance scripts locally                                                              |
+| `@types/katex`, `@types/three`, `@types/better-sqlite3`, `@types/node`, `@types/node-cron`, `@types/react`, `@types/react-dom` | pinned          | MIT        | TypeScript ambient declarations                                                                             |
 
 ## Python Quantitative Service (`/quant-service/pyproject.toml`)
 

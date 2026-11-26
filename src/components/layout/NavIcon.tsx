@@ -2,6 +2,7 @@ import {
   Activity,
   Bell,
   BookOpen,
+  Box,
   Briefcase,
   Calendar,
   ClipboardList,
@@ -52,6 +53,8 @@ export function NavIcon({
       return <BookOpen className={className} aria-hidden="true" />;
     case "flask-conical":
       return <FlaskConical className={className} aria-hidden="true" />;
+    case "box":
+      return <Box className={className} aria-hidden="true" />;
     case "shield-check":
       return <ShieldCheck className={className} aria-hidden="true" />;
     case "settings":

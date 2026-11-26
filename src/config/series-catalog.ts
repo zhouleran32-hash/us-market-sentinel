@@ -205,8 +205,63 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
 
   // --- FRED Rates & Policy ---
   fredEntry(
+    "DGS30",
+    "30-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS20",
+    "20-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
     "DGS10",
     "10-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS7",
+    "7-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS5",
+    "5-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS3",
+    "3-Year US Treasury Yield",
     "Rates and Policy",
     "%",
     "%",
@@ -227,8 +282,41 @@ export const SERIES_CATALOG: SeriesCatalogEntry[] = [
     96
   ),
   fredEntry(
+    "DGS1",
+    "1-Year US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS6MO",
+    "6-Month US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
     "DGS3MO",
     "3-Month US Treasury Yield",
+    "Rates and Policy",
+    "%",
+    "%",
+    "none",
+    "daily",
+    { min: 0, max: 20 },
+    96
+  ),
+  fredEntry(
+    "DGS1MO",
+    "1-Month US Treasury Yield",
     "Rates and Policy",
     "%",
     "%",

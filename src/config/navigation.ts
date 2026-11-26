@@ -18,6 +18,7 @@ export interface NavItem {
     | "clipboard-list"
     | "book-open"
     | "flask-conical"
+    | "box"
     | "shield-check"
     | "settings"
     | "heart-pulse";
@@ -91,6 +92,15 @@ export const NAV_ITEMS: NavItem[] = [
     phase: 10,
     summary:
       "Ten experimental econometric and physics-inspired crash models with walk-forward tests.",
+  },
+  {
+    href: "/3d-lab",
+    label: "3D Lab",
+    group: "Research",
+    iconName: "box",
+    phase: 11,
+    summary:
+      "Interactive WebGL surfaces for crash odds, volatility skew, yield curves, and market phase space.",
   },
   {
     href: "/opportunities",

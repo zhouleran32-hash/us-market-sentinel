@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle, Calculator, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import dynamic from "next/dynamic";
+import { AlertTriangle, Box, Calculator, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { PayoffDiagramChart } from "@/components/charts/PayoffDiagramChart";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,16 @@ import {
   type PayoffLabInput,
 } from "@/lib/options/payoff";
 import type { NearTermScenarioItem } from "@/lib/scenarios/types";
+import { buildOptionSurfaceScene } from "@/lib/three/option-surface";
+
+const LazyThreeSceneViewport = dynamic(() => import("@/components/three/ThreeSceneViewport"), {
+  ssr: false,
+  loading: () => (
+    <div className="bg-muted/20 flex h-[430px] items-center justify-center rounded-xl border text-sm">
+      Loading 3D Option Value Surface...
+    </div>
+  ),
+});
 
 export interface PayoffLabPreset {
   label: string;
@@ -153,6 +164,8 @@ export function PayoffLabPanel({
   const [legs, setLegs] = React.useState<ManualOptionLeg[]>(
     externalPreset?.legs ?? DEFAULT_PRESETS[0]!.legs
   );
+  const [show3dSurface, setShow3dSurface] = React.useState(false);
+  const [surfaceIvShiftPct, setSurfaceIvShiftPct] = React.useState(0);
 
   const inputPayload: PayoffLabInput = React.useMemo(
     () => ({
@@ -576,6 +589,83 @@ export function PayoffLabPanel({
                     </div>
                   ) : null}
                 </div>
+              </div>
+
+              <div className="rounded-lg border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2 text-base font-semibold">
+                      <Box className="text-primary h-4 w-4" aria-hidden="true" />
+                      <span>3D Option Value Surface (Scene 7)</span>
+                      <Badge variant="info">MODEL</Badge>
+                    </div>
+                    <p className="text-muted-foreground mt-1 text-xs">
+                      Interactive Black-Scholes P&amp;L surface across underlying price and time
+                      decay toward expiration.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShow3dSurface((v) => !v)}
+                  >
+                    {show3dSurface ? "Hide 3D Surface" : "Open 3D Value Surface"}
+                  </Button>
+                </div>
+
+                {show3dSurface ? (
+                  <div className="mt-4 space-y-4 border-t pt-4">
+                    <div className="bg-muted/20 grid grid-cols-1 gap-4 rounded-lg border p-3 sm:grid-cols-2">
+                      <div>
+                        <div className="flex justify-between text-xs font-medium">
+                          <label htmlFor="payoff-iv-shift">Implied Volatility Shift</label>
+                          <span className="tabular-nums">
+                            {surfaceIvShiftPct >= 0 ? "+" : ""}
+                            {surfaceIvShiftPct}%
+                          </span>
+                        </div>
+                        <input
+                          id="payoff-iv-shift"
+                          type="range"
+                          min={-10}
+                          max={25}
+                          step={1}
+                          value={surfaceIvShiftPct}
+                          onChange={(e) => setSurfaceIvShiftPct(Number(e.target.value))}
+                          className="accent-primary mt-1 w-full"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex justify-between text-xs font-medium">
+                          <label htmlFor="payoff-rfr-slider">Risk-Free Rate</label>
+                          <span className="tabular-nums">{rfrPct.toFixed(1)}%</span>
+                        </div>
+                        <input
+                          id="payoff-rfr-slider"
+                          type="range"
+                          min={0}
+                          max={10}
+                          step={0.2}
+                          value={rfrPct}
+                          onChange={(e) => setRfrPct(Number(e.target.value))}
+                          className="accent-primary mt-1 w-full"
+                        />
+                      </div>
+                    </div>
+                    <LazyThreeSceneViewport
+                      scene={buildOptionSurfaceScene({
+                        symbol: inputPayload.symbol,
+                        strategyLabel: "Custom Payoff Strategy",
+                        spotPrice: inputPayload.spotPrice,
+                        underlyingShares: inputPayload.underlyingShares,
+                        legs: inputPayload.legs,
+                        ivShiftPct: surfaceIvShiftPct,
+                        riskFreeRatePct: inputPayload.riskFreeRatePct,
+                      })}
+                    />
+                  </div>
+                ) : null}
               </div>
             </div>
           ) : (

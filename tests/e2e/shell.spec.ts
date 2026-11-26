@@ -15,6 +15,7 @@ const ALL_ROUTES = [
   { href: "/news", navLabel: "News", heading: "News Intelligence" },
   { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
   { href: "/quant-lab", navLabel: "Quant Lab", heading: "Quant Lab" },
+  { href: "/3d-lab", navLabel: "3D Lab", heading: "3D Lab" },
   {
     href: "/opportunities",
     navLabel: "Opportunities",
@@ -411,6 +412,59 @@ test("verifies Phase 10 Quant Lab overview, all 10 models, KaTeX equations, and 
   const quantScrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   const quantClientWidth = await page.evaluate(() => document.documentElement.clientWidth);
   expect(quantScrollWidth).toBeLessThanOrEqual(quantClientWidth + 1);
+
+  expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
+  expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
+});
+
+test("verifies Phase 11 3D Lab across all 7 scenes, MARKET/MODEL labels, and 2D fallback", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page).toHaveURL("/");
+
+  await page.goto("/3d-lab");
+  await expect(page.getByRole("heading", { level: 1, name: "3D Lab" })).toBeVisible();
+  await expect(page.getByText(/MARKET \+ MODEL/i).first()).toBeVisible();
+
+  const sceneIds = [
+    "crash-landscape",
+    "iv-surface",
+    "yield-curve",
+    "path-cloud",
+    "market-coupling",
+    "phase-space",
+    "option-surface",
+  ] as const;
+
+  for (const sid of sceneIds) {
+    await page.getByTestId(`scene-tab-${sid}`).click();
+    await page.waitForTimeout(150);
+  }
+
+  // Toggle interactive 2D Heatmap Fallback cleanly (also verifies WebGL-free fallback path)
+  const toggleBtn = page.getByTestId("toggle-2d-fallback-btn");
+  if ((await toggleBtn.textContent())?.includes("2D Heatmap Fallback")) {
+    await toggleBtn.click();
+  }
+  await expect(page.getByTestId("webgl-fallback-notice")).toBeVisible();
+
+  const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
+  const clientW = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(scrollW).toBeLessThanOrEqual(clientW + 1);
 
   expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
   expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
