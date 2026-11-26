@@ -59,3 +59,28 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## Addendum v2: readability, Quant Lab, 3D Lab
+
+### Design rules
+- Follow SPEC.md 2.16 (Design System v2) on every screen you touch. Body text is never smaller than 14px. Use a sans-serif for text and tabular numerals for numbers. Do not use monospace for sentences.
+- No jargon abbreviations in the UI (no eps, obs, wt, pts). Spell them out and put technical detail in a tooltip.
+- Use one shared number-formatting module for every number shown (units, decimals, thousands separators, minus sign).
+
+### Quant rules
+- Every quant model has: a plain-English summary, its equation rendered with KaTeX, assumptions, an evidence label (No evidence, Weak, Moderate, Strong) from our own walk-forward test, and a limits box.
+- Quant models are experimental. They must not change the headline risk score unless the promotion rules in SPEC.md 2.22 pass and I switch it on.
+- Every fit is reproducible: store parameters, data window, library versions and a random seed.
+
+### Python quant service (only after I approve the Phase 9 plan)
+- Lives in /quant-service. Python 3.12, uv for environments, FastAPI, numpy, scipy, pandas, statsmodels, arch, hmmlearn. Ruff for linting, pytest for tests, type hints everywhere.
+- The Next.js app must keep working when the service is off. Show a clear 'Quant service offline' banner with the one command to start it.
+- Heavy fits run as scheduled background jobs and results are cached in SQLite. Pages never wait on a long fit.
+
+### Third-party code
+- Add a dependency only after the Phase 9 approval. Prefer permissive licenses (MIT, BSD, Apache-2.0); flag GPL and AGPL for my decision. Pin versions, run npm audit or pip-audit, and record every dependency in THIRD_PARTY.md with its license and purpose.
+- Never paste large blocks of code from other repos. Use them as dependencies, or reimplement the math from the cited paper and credit it in a code comment.
+- No repo may ask for brokerage credentials. Ignore repos that sell signals or advertise guaranteed returns.
+
+### 3D rules
+- 3D scenes are lazy-loaded, pause when off-screen or when the tab is hidden, respect reduced-motion settings, and fall back to a 2D chart when WebGL is unavailable. Label anything model-generated as MODEL and anything observed as MARKET.
