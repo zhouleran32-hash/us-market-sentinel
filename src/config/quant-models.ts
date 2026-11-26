@@ -68,20 +68,26 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
       String.raw`r_t = \mu + \sigma_t z_t, \qquad z_t \sim t_\nu(0, 1)`,
     ],
     symbolLegend: [
-      { symbol: "σ_t²", meaning: "Conditional daily variance forecast for trading day t" },
       {
-        symbol: "ω, α, β",
+        symbol: String.raw`\sigma_t^2`,
+        meaning: "Conditional daily variance forecast for trading day t",
+      },
+      {
+        symbol: String.raw`\omega, \alpha, \beta`,
         meaning: "Baseline variance weight, shock reaction, and variance persistence",
       },
       {
-        symbol: "γ",
+        symbol: String.raw`\gamma`,
         meaning: "Leverage asymmetry adding extra variance after negative return days",
       },
       {
-        symbol: "ν",
+        symbol: String.raw`\nu`,
         meaning: "Student-t degrees of freedom governing fat tails (lower means fatter tails)",
       },
-      { symbol: "ε_{t-1}", meaning: "Yesterday's unexpected S&P 500 return shock" },
+      {
+        symbol: String.raw`\varepsilon_{t-1}`,
+        meaning: "Yesterday's unexpected S&P 500 return shock",
+      },
     ],
     assumptions: [
       "Daily log returns follow a stationary asymmetric conditional variance process.",
@@ -142,16 +148,19 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "S_t",
+        symbol: String.raw`S_t`,
         meaning: "Unobserved latent market state on date t (Low Volatility vs High Volatility)",
       },
-      { symbol: "μ_k, σ_k²", meaning: "Mean return and variance inside hidden state k" },
       {
-        symbol: "P_{ij}",
+        symbol: String.raw`\mu_k, \sigma_k^2`,
+        meaning: "Mean return and variance inside hidden state k",
+      },
+      {
+        symbol: String.raw`P_{ij}`,
         meaning: "Markov transition probability of moving from state i to state j",
       },
       {
-        symbol: "π_{t+h}",
+        symbol: String.raw`\pi_{t+h}`,
         meaning: "Projected state probabilities h steps forward via matrix powers",
       },
     ],
@@ -203,19 +212,19 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "t_c",
+        symbol: String.raw`t_c`,
         meaning: "Estimated critical time where the super-exponential regime reaches instability",
       },
       {
-        symbol: "m",
-        meaning: "Power-law exponent controlling super-exponential curvature before t_c",
+        symbol: String.raw`m`,
+        meaning: "Power-law exponent controlling super-exponential curvature before critical time",
       },
       {
-        symbol: "ω",
-        meaning: "Log-periodic angular frequency setting oscillation speedup near t_c",
+        symbol: String.raw`\omega`,
+        meaning: "Log-periodic angular frequency setting oscillation speedup near critical time",
       },
       {
-        symbol: "D",
+        symbol: String.raw`D`,
         meaning: "Physical damping filter ensuring the trend accelerates faster than oscillations",
       },
     ],
@@ -276,19 +285,19 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "ε_t",
+        symbol: String.raw`\varepsilon_t`,
         meaning: "Causally detrended daily residual inside the trailing 120-day window",
       },
       {
-        symbol: "ρ_1",
+        symbol: String.raw`\rho_1`,
         meaning: "Lag-1 autocorrelation measuring shock persistence from yesterday to today",
       },
       {
-        symbol: "τ",
+        symbol: String.raw`\tau`,
         meaning: "Implied relaxation time in trading days before perturbations decay",
       },
       {
-        symbol: "τ_Kendall",
+        symbol: String.raw`\tau_{\mathrm{Kendall}}`,
         meaning: "Non-parametric rank trend of autocorrelation over the past 250 trading days",
       },
     ],
@@ -349,19 +358,19 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "λ_i",
+        symbol: String.raw`\lambda_i`,
         meaning: "Ordered eigenvalues of the correlation matrix across N SPDR sector ETFs",
       },
       {
-        symbol: "k",
+        symbol: String.raw`k`,
         meaning: "Number of top eigenvectors summed into the Absorption Ratio (default 2)",
       },
       {
-        symbol: "ΔAR",
+        symbol: String.raw`\Delta\mathrm{AR}`,
         meaning: "Standardized shift comparing 15-day average coupling to its 1-year mean",
       },
       {
-        symbol: "λ_+, λ_-",
+        symbol: String.raw`\lambda_+, \lambda_-`,
         meaning: "Marchenko-Pastur random matrix theory upper and lower noise bounds",
       },
     ],
@@ -422,16 +431,19 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "u",
+        symbol: String.raw`u`,
         meaning: "Loss threshold (default 95th percentile of negative S&P 500 returns)",
       },
-      { symbol: "ξ", meaning: "Tail shape parameter (> 0 indicates heavy power-law fat tails)" },
       {
-        symbol: "β",
+        symbol: String.raw`\xi`,
+        meaning: "Tail shape parameter (> 0 indicates heavy power-law fat tails)",
+      },
+      {
+        symbol: String.raw`\beta`,
         meaning: "Scale parameter governing average exceedance magnitude above threshold u",
       },
       {
-        symbol: "VaR, ES",
+        symbol: String.raw`\mathrm{VaR}_\alpha, \mathrm{ES}_\alpha`,
         meaning: "Value at Risk and Expected Shortfall beyond the quantile threshold",
       },
     ],
@@ -496,15 +508,15 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "α_t, β_t",
+        symbol: String.raw`\alpha_t, \beta_t`,
         meaning: "Time-varying alpha and beta sensitivity of QQQ relative to SPY",
       },
       {
-        symbol: "μ_t, ν_t",
+        symbol: String.raw`\mu_t, \nu_t`,
         meaning: "Filtered latent log-price level and instantaneous monthly drift slope",
       },
       {
-        symbol: "q = σ_ζ² / σ_ε²",
+        symbol: String.raw`q = \frac{\sigma_\zeta^2}{\sigma_\varepsilon^2}`,
         meaning: "Signal-to-noise ratio controlling how fast the trend slope adapts",
       },
     ],
@@ -554,12 +566,21 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
       String.raw`\theta = -\frac{\ln(1 + b)}{\Delta t}, \qquad t_{1/2} = \frac{\ln 2}{\theta}, \qquad z_t = \frac{X_t - \mu}{\sigma_{\text{eq}}}`,
     ],
     symbolLegend: [
-      { symbol: "μ", meaning: "Estimated long-run equilibrium mean to which series X pulls back" },
-      { symbol: "θ", meaning: "Mean-reversion speed estimated from discrete AR(1) regression" },
-      { symbol: "t_{1/2}", meaning: "Half-life in trading days for half of a deviation to decay" },
       {
-        symbol: "σ_eq",
-        meaning: "Stationary standard deviation σ / √(2θ) defining distance z-scores",
+        symbol: String.raw`\mu`,
+        meaning: "Estimated long-run equilibrium mean to which series X pulls back",
+      },
+      {
+        symbol: String.raw`\theta`,
+        meaning: "Mean-reversion speed estimated from discrete AR(1) regression",
+      },
+      {
+        symbol: String.raw`t_{1/2}`,
+        meaning: "Half-life in trading days for half of a deviation to decay",
+      },
+      {
+        symbol: String.raw`\sigma_{\mathrm{eq}}`,
+        meaning: "Stationary standard deviation defining equilibrium distance z-scores",
       },
     ],
     assumptions: [
@@ -608,16 +629,16 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "F(n)",
+        symbol: String.raw`F(n)`,
         meaning:
           "Root-mean-square fluctuation across cumulative deviations after linear detrending inside boxes of size n",
       },
       {
-        symbol: "α",
+        symbol: String.raw`\alpha`,
         meaning: "DFA scaling exponent (Hurst-type self-similarity slope on log-log axes)",
       },
       {
-        symbol: "Surrogate Band",
+        symbol: String.raw`[\alpha_{0.05}^*, \alpha_{0.95}^*]`,
         meaning: "5th to 95th percentile exponent interval from randomly shuffled return copies",
       },
     ],
@@ -678,16 +699,20 @@ export const QUANT_MODEL_DEFINITIONS: QuantModelDefinition[] = [
     ],
     symbolLegend: [
       {
-        symbol: "λ(t)",
-        meaning: "Conditional daily arrival intensity of extreme drop days (r_t ≤ −k · σ_t)",
+        symbol: String.raw`\lambda(t)`,
+        meaning:
+          "Conditional daily arrival intensity of extreme drop days (shock exceeding threshold multiple)",
       },
-      { symbol: "μ", meaning: "Baseline background shock arrival rate during quiet regimes" },
       {
-        symbol: "α, β",
+        symbol: String.raw`\mu`,
+        meaning: "Baseline background shock arrival rate during quiet regimes",
+      },
+      {
+        symbol: String.raw`\alpha, \beta`,
         meaning: "Self-excitation jump size after each shock and exponential decay rate",
       },
       {
-        symbol: "n = α / β",
+        symbol: String.raw`n = \frac{\alpha}{\beta}`,
         meaning: "Branching ratio: average number of aftershocks spawned by one crash day",
       },
     ],

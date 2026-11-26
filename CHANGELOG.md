@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.1] - 2026-11-27 (Quant Lab KaTeX Symbol Definitions)
+### Changed
+- **Quant Lab Symbol Legend (`src/components/quant/KaTeXBlock.tsx`, `QuantModelDetailClient.tsx`, `src/config/quant-models.ts`, `tests/unit/quant-lab.test.ts`):**
+  - Added inline KaTeX rendering (`KaTeXInline`) for every Quant Lab model's Symbol Definitions table and converted all 10 models' symbols into strict LaTeX expressions (replacing Unicode/plain-text subscripts and prose keys such as `"Surrogate Band"` with `[\alpha_{0.05}^*, \alpha_{0.95}^*]`).
+
 ## [0.11.0] - 2026-11-27 (Phase 11: 3D Lab — Interactive Market Geometries & WebGL Fallbacks)
 ### Added
 - **3D Libraries & Catalog Expansion (`package.json`, `THIRD_PARTY.md`, `src/config/series-catalog.ts`, `src/lib/ingestion/demo-data.ts`):**

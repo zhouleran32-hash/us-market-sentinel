@@ -28,3 +28,13 @@ export function KaTeXBlock({ latex, label }: KaTeXBlockProps) {
     </div>
   );
 }
+
+export function KaTeXInline({ latex, className }: { latex: string; className?: string }) {
+  const html = katex.renderToString(latex, {
+    displayMode: false,
+    throwOnError: false,
+    strict: "ignore",
+  });
+
+  return <span className={className} dangerouslySetInnerHTML={{ __html: html }} />;
+}

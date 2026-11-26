@@ -1,3 +1,4 @@
+import katex from "katex";
 import { describe, expect, it } from "vitest";
 import { QUANT_MODEL_DEFINITIONS } from "@/config/quant-models";
 import { createDbConnection } from "@/db";
@@ -126,5 +127,25 @@ describe("Quant Lab unit & SQLite cache invariants", () => {
     expect(probe.online).toBe(false);
     expect(probe.health).toBeNull();
     expect(probe.error).toBeTruthy();
+  });
+
+  it("renders valid KaTeX formulas and pure LaTeX symbol definitions for all 10 models", () => {
+    for (const def of QUANT_MODEL_DEFINITIONS) {
+      expect(def.equationsLatex.length).toBeGreaterThan(0);
+      expect(def.symbolLegend.length).toBeGreaterThan(0);
+
+      for (const eq of def.equationsLatex) {
+        const html = katex.renderToString(eq, { displayMode: true, throwOnError: true });
+        expect(html).toContain("katex");
+      }
+
+      for (const item of def.symbolLegend) {
+        // Ensure every symbol uses LaTeX syntax rather than raw Unicode Greek characters or English phrase words
+        expect(item.symbol).not.toMatch(/[σλωγναβμξτΔρεζθ²√]/u);
+        expect(item.symbol).not.toContain("Surrogate Band");
+        const html = katex.renderToString(item.symbol, { displayMode: false, throwOnError: true });
+        expect(html).toContain("katex");
+      }
+    }
   });
 });

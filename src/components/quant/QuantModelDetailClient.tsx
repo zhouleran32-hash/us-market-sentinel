@@ -13,7 +13,7 @@ import {
 import Link from "next/link";
 import { useState } from "react";
 import { PageHeaderSummary } from "@/components/layout/PageSummaryBanner";
-import { KaTeXBlock } from "@/components/quant/KaTeXBlock";
+import { KaTeXBlock, KaTeXInline } from "@/components/quant/KaTeXBlock";
 import {
   EvidenceBadge,
   QuantServiceOfflineBanner,
@@ -411,9 +411,11 @@ export function QuantModelDetailClient({ initialDetail, timezone }: QuantModelDe
               {definition.symbolLegend.map((item) => (
                 <div
                   key={item.symbol}
-                  className="border-border/50 grid grid-cols-1 gap-1 border-b pb-2 last:border-b-0 last:pb-0 sm:grid-cols-[120px_minmax(0,1fr)] sm:gap-4"
+                  className="border-border/50 grid grid-cols-1 items-center gap-1 border-b pb-2 last:border-b-0 last:pb-0 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-4"
                 >
-                  <dt className="text-foreground font-mono font-semibold">{item.symbol}</dt>
+                  <dt className="text-foreground overflow-x-auto text-[15px]">
+                    <KaTeXInline latex={item.symbol} />
+                  </dt>
                   <dd className="min-w-0 text-slate-800 dark:text-slate-200">{item.meaning}</dd>
                 </div>
               ))}
