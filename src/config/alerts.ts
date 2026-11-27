@@ -13,6 +13,7 @@ export interface DefaultAlertRuleSpec {
   unit: string;
   cooldownMinutes: number;
   severity: "warning" | "high" | "critical";
+  defaultEnabled?: boolean;
   description: string;
 }
 
@@ -152,6 +153,45 @@ export const DEFAULT_ALERT_RULES: DefaultAlertRuleSpec[] = [
     severity: "critical",
     description:
       "Active high-severity (4-5) story tagged credit_stress, bank_stress, or private_credit.",
+  },
+  {
+    code: "quant_lppls_bubble",
+    label: "Quant Lab: LPPLS Bubble Confidence > 50%",
+    metricKey: "quant_lppls_confidence_pct",
+    operator: "gt",
+    threshold: 50,
+    unit: "%",
+    cooldownMinutes: 1440,
+    severity: "high",
+    defaultEnabled: false,
+    description:
+      "Optional Quant Lab rule (off by default): Sornette LPPLS bubble criticality confidence exceeds 0.50 (50%).",
+  },
+  {
+    code: "quant_absorption_shift",
+    label: "Quant Lab: Absorption Ratio Shift > 1.0 SD",
+    metricKey: "quant_absorption_delta_ar",
+    operator: "gt",
+    threshold: 1.0,
+    unit: "SD",
+    cooldownMinutes: 1440,
+    severity: "high",
+    defaultEnabled: false,
+    description:
+      "Optional Quant Lab rule (off by default): cross-sector Absorption Ratio standardized shift exceeds 1.0 standard deviation.",
+  },
+  {
+    code: "quant_stress_consensus",
+    label: "Quant Lab: >= 4 of 10 Experimental Models Say Stress",
+    metricKey: "quant_stress_count",
+    operator: "gte",
+    threshold: 4,
+    unit: "models",
+    cooldownMinutes: 1440,
+    severity: "warning",
+    defaultEnabled: false,
+    description:
+      "Optional Quant Lab rule (off by default): experimental research consensus reaches at least 4 models in Stress.",
   },
 ];
 

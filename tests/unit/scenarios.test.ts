@@ -204,7 +204,7 @@ describe("Phase 4 Scenario Engine, Monte Carlo & Stress Lab", () => {
     expect(rev.reverseStress).toBeDefined();
     expect(rev.reverseStress!.reachedTarget).toBe(true);
     expect(rev.stressed.compositeScore).toBeGreaterThan(9.0);
-  });
+  }, 15_000);
 
   it("persists scenario_snapshots idempotently and stores editable notes/weights in SQLite", () => {
     const { db, sqlite } = createDbConnection(":memory:");

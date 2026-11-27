@@ -11,6 +11,8 @@ import {
 import { getAppMode, loadDemoSnapshot } from "@/lib/mode";
 import { getNewsSettings, loadNewsDashboardPayload } from "@/lib/news/pipeline";
 import { getUiPreferences } from "@/lib/preferences";
+import { loadLatestQuantRunsMap } from "@/lib/quant/promotion";
+import { computeQuantConsensus } from "@/lib/quant/store";
 import { getPhase3CachedBundle } from "@/lib/risk/history-cache";
 import { attachRiskToIndicatorTiles, getRiskDashboardPayload } from "@/lib/risk/snapshots";
 import { getPhase4CachedBundle } from "@/lib/scenarios/snapshots";
@@ -37,6 +39,7 @@ export default async function DashboardPage() {
   const newsSettings = getNewsSettings();
   const calendarPayload = loadCalendarDashboardPayload();
   const alertsPayload = loadAlertsDashboardPayload();
+  const quantConsensus = computeQuantConsensus(loadLatestQuantRunsMap());
   const tiles = attachRiskToIndicatorTiles(baseTiles, riskPayload.current);
 
   return (
@@ -49,6 +52,7 @@ export default async function DashboardPage() {
         initialNearTerm={phase4Bundle.nearTerm}
         initialNews={newsPayload}
         initialNewsOverlayEnabled={newsSettings.overlayEnabled}
+        initialQuantConsensus={quantConsensus}
         initialNext7DaysEvents={calendarPayload.next7DaysEvents}
         initialActiveAlertCount={alertsPayload.rules.filter((r) => r.wouldTriggerNow).length}
         initialMode={appMode.mode}

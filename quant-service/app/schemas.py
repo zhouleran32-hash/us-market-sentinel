@@ -58,6 +58,8 @@ class WalkForwardMetric(BaseModel):
     brier: float | None = None
     baseline_core_auc: float | None = None
     delta_auc_vs_core: float | None = None
+    baseline_core_brier: float | None = None
+    blend_brier: float | None = None
     era1_label: str
     era1_auc: float | None = None
     era2_label: str

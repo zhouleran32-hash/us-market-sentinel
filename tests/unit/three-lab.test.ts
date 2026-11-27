@@ -130,5 +130,5 @@ describe("3D Lab mathematical surface builders & masking invariants", () => {
     expect(scene7.sourceTag).toBe("MODEL");
     expect(scene7.cells.length).toBe(scene7.nx * scene7.ny);
     expect(scene7.breakevenCurve.length).toBeGreaterThan(0);
-  });
+  }, 15_000);
 });

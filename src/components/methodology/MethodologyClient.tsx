@@ -16,15 +16,22 @@ import {
 } from "@/lib/format";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { CoreIndicatorSpec } from "@/lib/risk/core-model";
+import type { QuantPromotionEvaluation } from "@/lib/quant/promotion";
 import { summarizeMethodologyPage } from "@/lib/summary/page-summaries";
 
 interface MethodologyClientProps {
   mode: "DEMO" | "LIVE";
   calibration: CalibrationReport;
   coreSpecs: CoreIndicatorSpec[];
+  quantPromotion?: QuantPromotionEvaluation | null;
 }
 
-export function MethodologyClient({ mode, calibration, coreSpecs }: MethodologyClientProps) {
+export function MethodologyClient({
+  mode,
+  calibration,
+  coreSpecs,
+  quantPromotion = null,
+}: MethodologyClientProps) {
   const pageSummary = summarizeMethodologyPage({
     coreScore: calibration.currentCoreScore,
     rocAuc: calibration.rocAuc15in6m,
@@ -294,6 +301,78 @@ export function MethodologyClient({ mode, calibration, coreSpecs }: MethodologyC
           </CardContent>
         </Card>
       </DetailsToggle>
+
+      {/* SPEC 2.22: Experimental Quant Signal Promotion Test Scorecard */}
+      {quantPromotion ? (
+        <Card className="min-w-0" data-testid="methodology-quant-promotion-card">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex flex-wrap items-center gap-2 text-lg">
+              <TrendingDown className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Experimental Quant Lab Promotion Test Scorecard</span>
+              <Badge variant={quantPromotion.allowValidatedQuantSignals ? "success" : "outline"}>
+                {quantPromotion.allowValidatedQuantSignals
+                  ? "Switch ON in Settings"
+                  : "Switch OFF (Isolated)"}
+              </Badge>
+            </CardTitle>
+            <CardDescription className="prose-measure text-sm leading-relaxed">
+              A Quant Lab model may influence the composite risk score (capped at ±0.50 points) only
+              if: (a) walk-forward 3-month AUC lower confidence bound exceeds 0.55, (b) blending it
+              improves 3-month out-of-sample Brier score by at least 0.01 over Core alone, (c)
+              positive stability holds in two eras, and (d) you turn on &ldquo;Allow validated quant
+              signals&rdquo; in Settings.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto rounded-lg border">
+              <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+                <thead className="bg-muted/60 text-muted-foreground border-b text-xs">
+                  <tr>
+                    <th className="px-3 py-2.5 font-medium">Quant Model</th>
+                    <th className="px-3 py-2.5 font-medium">Evidence</th>
+                    <th className="px-3 py-2.5 text-right font-medium">
+                      AUC Lower Bound (&gt; 0.55)
+                    </th>
+                    <th className="px-3 py-2.5 text-right font-medium">Brier Gain (&ge; +0.010)</th>
+                    <th className="px-3 py-2.5 text-center font-medium">Two-Era Stability</th>
+                    <th className="px-3 py-2.5 text-right font-medium">Promotion Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y tabular-nums">
+                  {quantPromotion.checks.map((c) => (
+                    <tr key={c.modelId} className="hover:bg-muted/20">
+                      <td className="px-3 py-2 font-medium">{c.name}</td>
+                      <td className="px-3 py-2">
+                        <Badge variant="outline">{c.evidenceLabel}</Badge>
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {c.aucCiLow3m !== null ? c.aucCiLow3m.toFixed(3) : "Unavailable"}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        {c.brierImprovement3m !== null
+                          ? `${c.brierImprovement3m >= 0 ? "+" : ""}${c.brierImprovement3m.toFixed(3)}`
+                          : "Unavailable"}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        {c.informationalOnly
+                          ? "Informational"
+                          : c.stabilityPassed
+                            ? "Passed"
+                            : "Not passed"}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Badge variant={c.eligible ? "success" : "outline"}>
+                          {c.eligible ? "Eligible" : "Blocked"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

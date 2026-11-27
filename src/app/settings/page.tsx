@@ -6,6 +6,11 @@ import { getManualValuationInputs } from "@/lib/ingestion/store";
 import { loadDemoSnapshot } from "@/lib/mode";
 import { getNewsSettings } from "@/lib/news/pipeline";
 import { getUserRiskProfile } from "@/lib/opportunities/store";
+import {
+  evaluateQuantPromotion,
+  getQuantPromotionSettings,
+  loadLatestQuantRunsMap,
+} from "@/lib/quant/promotion";
 import { getRiskDashboardPayload } from "@/lib/risk/snapshots";
 import { getCategoryWeights } from "@/lib/risk/weights";
 
@@ -25,6 +30,11 @@ export default function SettingsPage() {
   const riskProfile = getUserRiskProfile();
   const alertSettings = getAlertChannelSettings();
   const backups = listRecentBackupFiles();
+  const quantSettings = getQuantPromotionSettings();
+  const quantPromotion = evaluateQuantPromotion({
+    runsMap: loadLatestQuantRunsMap(),
+    allowValidatedQuantSignals: quantSettings.allowValidatedQuantSignals,
+  });
 
   const maskedKeyStatus: MaskedKeyStatusItem[] = [
     {
@@ -87,6 +97,7 @@ export default function SettingsPage() {
         initialRiskProfile={riskProfile}
         initialAlertSettings={alertSettings}
         initialBackups={backups}
+        initialQuantPromotion={quantPromotion}
         maskedKeyStatus={maskedKeyStatus}
         watchlistPreview={demoSnapshot.watchlistPreview}
       />

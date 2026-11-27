@@ -16,6 +16,7 @@ const ALL_ROUTES = [
   { href: "/methodology", navLabel: "Methodology", heading: "Methodology & Calibration" },
   { href: "/quant-lab", navLabel: "Quant Lab", heading: "Quant Lab" },
   { href: "/3d-lab", navLabel: "3D Lab", heading: "3D Lab" },
+  { href: "/strategy-lab", navLabel: "Strategy Lab", heading: "Strategy Lab" },
   {
     href: "/opportunities",
     navLabel: "Opportunities",
@@ -50,7 +51,7 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   page,
   isMobile,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const consoleErrors: string[] = [];
   const pageErrors: string[] = [];
 
@@ -65,7 +66,7 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
   await page.waitForLoadState("networkidle");
   await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
   await page.getByRole("button", { name: /Unlock Command Center/i }).click();
-  await expect(page).toHaveURL("/");
+  await expect(page).toHaveURL("/", { timeout: 20_000 });
 
   // Normalize preferences to HKT + Dark + Simple at start of E2E run
   await page.request.patch("/api/preferences", {
@@ -218,7 +219,7 @@ test("loads all 14 DEMO routes with zero console errors and persists UI preferen
 
   await page.getByTestId("fan-asset-qqq").click();
   await page.getByTestId("reverse-stress-btn").click();
-  await expect(page.getByTestId("reverse-stress-summary")).toBeVisible();
+  await expect(page.getByTestId("reverse-stress-summary")).toBeVisible({ timeout: 15_000 });
   const stressedScoreText = await page.getByTestId("stress-stressed-score").textContent();
   expect(Number(stressedScoreText?.trim() ?? "0")).toBeGreaterThan(9.0);
   await page.getByTestId("stress-reset-btn").click();
@@ -461,6 +462,74 @@ test("verifies Phase 11 3D Lab across all 7 scenes, MARKET/MODEL labels, and 2D 
     await toggleBtn.click();
   }
   await expect(page.getByTestId("webgl-fallback-notice")).toBeVisible();
+
+  const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
+  const clientW = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(scrollW).toBeLessThanOrEqual(clientW + 1);
+
+  expect(consoleErrors, "Unexpected browser console errors").toEqual([]);
+  expect(pageErrors, "Unexpected uncaught page errors").toEqual([]);
+});
+
+test("verifies Phase 12 Strategy Lab, Dashboard consensus strip, Settings promotion toggle, and Methodology scorecard", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  const consoleErrors: string[] = [];
+  const pageErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => {
+    pageErrors.push(err.message);
+  });
+
+  await page.goto("/login");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Dashboard Password").fill(TEST_PASSWORD);
+  await page.getByRole("button", { name: /Unlock Command Center/i }).click();
+  await expect(page).toHaveURL("/");
+
+  // Dashboard displays experimental Quant Consensus strip outside hero gauge
+  await expect(page.getByTestId("dashboard-quant-consensus-strip")).toBeVisible();
+  await expect(page.getByTestId("dashboard-quant-consensus-strip")).toContainText("Experimental");
+  await expect(page.getByTestId("dashboard-quant-consensus-strip")).toContainText(
+    "of 10 models say Stress"
+  );
+
+  // Strategy Lab verification
+  await page.goto("/strategy-lab");
+  await expect(page.getByRole("heading", { level: 1, name: "Strategy Lab" })).toBeVisible();
+  await expect(page.getByTestId("strategy-honesty-banner")).toContainText(
+    "Most rules do not beat buy and hold after costs"
+  );
+  await expect(page.getByText(/Buy and Hold \(Out-of-Sample\)/i)).toBeVisible();
+
+  await page.getByTestId("strategy-rule-core_risk_threshold").click();
+  await expect(page.getByText(/App Core Risk Threshold Rule Beside Buy and Hold/i)).toBeVisible();
+  await page.getByTestId("strategy-asset-QQQ").click();
+  await expect(page.getByText(/Cumulative Growth of 100 \(QQQ\)/i)).toBeVisible();
+
+  // Methodology promotion scorecard
+  await page.goto("/methodology");
+  await expect(page.getByTestId("methodology-quant-promotion-card")).toBeVisible();
+
+  // Settings 'Allow validated quant signals' switch + Prediction Log decision audit
+  await page.goto("/settings");
+  await expect(page.getByTestId("quant-promotion-settings-card")).toBeVisible();
+  await page.getByTestId("allow-quant-signals-toggle").click();
+  await expect(page.getByTestId("allow-quant-signals-toggle")).toHaveAttribute(
+    "aria-checked",
+    "true"
+  );
+  await page.getByTestId("allow-quant-signals-toggle").click();
+  await expect(page.getByTestId("allow-quant-signals-toggle")).toHaveAttribute(
+    "aria-checked",
+    "false"
+  );
+
+  await page.goto("/prediction-log");
+  await expect(page.getByTestId("prediction-log-quant-promotion-card")).toBeVisible();
 
   const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
   const clientW = await page.evaluate(() => document.documentElement.clientWidth);

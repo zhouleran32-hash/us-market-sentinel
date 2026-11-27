@@ -204,3 +204,21 @@ export function summarizeThreeDLabPage(params: {
 }): string {
   return `Exploring ${params.sceneCount} interactive 3D market geometries built strictly from observed historical and options data, currently inspecting ${params.activeSceneTitle} (${params.activeSourceTag}).`;
 }
+
+export function summarizeStrategyLabPage(params: {
+  asset: string;
+  ruleName: string;
+  oosCagrPct: number;
+  buyHoldOosCagrPct: number;
+  oosMaxDrawdownPct: number;
+  combinationsTestedCount: number;
+}): string {
+  const diff = params.oosCagrPct - params.buyHoldOosCagrPct;
+  const cmp =
+    Math.abs(diff) < 0.05
+      ? "matched Buy and Hold"
+      : diff > 0
+        ? `outperformed Buy and Hold by +${diff.toFixed(1)}% annually`
+        : `trailed Buy and Hold by ${Math.abs(diff).toFixed(1)}% annually`;
+  return `Out of sample on ${params.asset}, "${params.ruleName}" ${cmp} (${params.oosMaxDrawdownPct.toFixed(1)}% maximum drawdown) after costs across ${params.combinationsTestedCount} tested parameter combinations.`;
+}

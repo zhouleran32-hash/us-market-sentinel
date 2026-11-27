@@ -17,6 +17,7 @@ import { loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
 import { loadNewsDashboardPayload } from "@/lib/news/pipeline";
 import type { DailyBriefingView } from "@/lib/news/types";
+import { loadLatestQuantRunsMap } from "@/lib/quant/promotion";
 import { getRiskDashboardPayload } from "@/lib/risk/snapshots";
 import { getPhase4CachedBundle } from "@/lib/scenarios/snapshots";
 
@@ -140,7 +141,7 @@ export function seedDefaultAlertRulesIfNeeded(db?: BetterSQLite3Database<typeof 
         unit: spec.unit,
         cooldownMinutes: spec.cooldownMinutes,
         severity: spec.severity,
-        enabled: true,
+        enabled: spec.defaultEnabled ?? true,
         channelsJson: JSON.stringify({
           inApp: true,
           telegram: true,
@@ -232,6 +233,23 @@ export function collectCurrentAlertMetrics(params?: {
   metrics.set("prob_10_3m_pct", p10_3m);
   metrics.set("sahm_indicator", sahm);
   metrics.set("high_sev_credit_news_count", highCreditNewsCount);
+
+  try {
+    const quantRuns = loadLatestQuantRunsMap(db);
+    const lpplsVal = quantRuns.get("lppls")?.primary_metric_value ?? null;
+    const arShiftVal = quantRuns.get("absorption-ratio")?.primary_metric_value ?? null;
+    let stressModels = 0;
+    for (const run of quantRuns.values()) {
+      if (run.status === "Stress") stressModels += 1;
+    }
+    metrics.set("quant_lppls_confidence_pct", lpplsVal);
+    metrics.set("quant_absorption_delta_ar", arShiftVal);
+    metrics.set("quant_stress_count", quantRuns.size > 0 ? stressModels : null);
+  } catch {
+    metrics.set("quant_lppls_confidence_pct", null);
+    metrics.set("quant_absorption_delta_ar", null);
+    metrics.set("quant_stress_count", null);
+  }
 
   return metrics;
 }

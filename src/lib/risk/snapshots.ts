@@ -15,6 +15,11 @@ import {
 } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
 import { getActiveNewsOverlayForRisk } from "@/lib/news/pipeline";
+import {
+  evaluateQuantPromotion,
+  getQuantPromotionSettings,
+  loadLatestQuantRunsMap,
+} from "@/lib/quant/promotion";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import { evaluateModelSanityRules, saveSanityAuditReport } from "@/lib/risk/sanity";
 import {
@@ -226,6 +231,13 @@ export function computeAndSaveRiskSnapshot(options?: {
   const weights = getCategoryWeights(db);
   const asOfDate = options?.asOfDate ?? new Date().toISOString().slice(0, 10);
   const newsState = getActiveNewsOverlayForRisk({ db });
+  const quantPromoSettings = getQuantPromotionSettings(db);
+  const quantEval = quantPromoSettings.allowValidatedQuantSignals
+    ? evaluateQuantPromotion({
+        runsMap: loadLatestQuantRunsMap(db),
+        allowValidatedQuantSignals: true,
+      })
+    : null;
 
   const result = computeCompositeRiskFromSeriesMap(pointsMap, {
     weights,
@@ -233,6 +245,7 @@ export function computeAndSaveRiskSnapshot(options?: {
     asOfDate,
     newsOverlay: newsState.cappedOverlayPts,
     categoryNewsAdjustments: newsState.categoryAdjustments,
+    quantSignalAdj: quantEval?.appliedAdjPts ?? 0,
   });
 
   const dataSnapshotHash = computeDataSnapshotHash(
@@ -397,6 +410,17 @@ export function getRiskDashboardPayload(options?: {
     appMode.mode === "DEMO" ? latestDataDate : new Date().toISOString().slice(0, 10);
   const newsState =
     appMode.mode === "DEMO" ? getActiveNewsOverlayForRisk() : getActiveNewsOverlayForRisk({ db });
+  const quantSignalAdj =
+    appMode.mode === "DEMO"
+      ? 0
+      : (() => {
+          const settings = getQuantPromotionSettings(db);
+          if (!settings.allowValidatedQuantSignals) return 0;
+          return evaluateQuantPromotion({
+            runsMap: loadLatestQuantRunsMap(db),
+            allowValidatedQuantSignals: true,
+          }).appliedAdjPts;
+        })();
 
   const current = computeCompositeRiskFromSeriesMap(pointsMap, {
     weights,
@@ -405,6 +429,7 @@ export function getRiskDashboardPayload(options?: {
     nowMs: appMode.mode === "DEMO" ? Date.parse(`${latestDataDate}T23:59:59.000Z`) : Date.now(),
     newsOverlay: newsState.cappedOverlayPts,
     categoryNewsAdjustments: newsState.categoryAdjustments,
+    quantSignalAdj,
   });
 
   const dataSnapshotHash = computeDataSnapshotHash(

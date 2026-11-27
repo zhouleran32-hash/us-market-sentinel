@@ -21,6 +21,8 @@ export const WalkForwardMetricSchema = z.object({
   brier: z.number().nullable().optional(),
   baseline_core_auc: z.number().nullable().optional(),
   delta_auc_vs_core: z.number().nullable().optional(),
+  baseline_core_brier: z.number().nullable().optional(),
+  blend_brier: z.number().nullable().optional(),
   era1_label: z.string(),
   era1_auc: z.number().nullable().optional(),
   era2_label: z.string(),
@@ -113,6 +115,10 @@ export interface QuantConsensusSummary {
   insufficientCount: number;
   strongEvidenceCount: number;
   moderateEvidenceCount: number;
+  experimentalScore10: number | null;
+  promotedModelIds: string[];
+  promotionToggleEnabled: boolean;
+  promotionAppliedPts: number;
   promotionEligible: boolean;
   promotionNote: string;
   headlineText: string;

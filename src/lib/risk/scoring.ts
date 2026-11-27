@@ -70,6 +70,7 @@ export interface CompositeRiskResult {
   reliefAdj: number;
   quantScore: number;
   newsOverlay: number;
+  quantSignalAdj?: number;
   compositeScore: number;
   band: RiskBandInfo;
   highCategoriesCount: number; // >= 7
@@ -271,6 +272,7 @@ export function computeCompositeRiskFromSeriesMap(
     nowMs?: number;
     newsOverlay?: number;
     categoryNewsAdjustments?: Partial<Record<RiskCategoryId, number>>;
+    quantSignalAdj?: number;
   }
 ): CompositeRiskResult {
   const weightsUsed: CategoryWeights = options?.weights
@@ -281,6 +283,8 @@ export function computeCompositeRiskFromSeriesMap(
     options?.nowMs ??
     (options?.asOfDate ? Date.parse(`${options.asOfDate.slice(0, 10)}T23:59:59.000Z`) : Date.now());
   const newsOverlay = Math.max(-0.75, Math.min(0.75, options?.newsOverlay ?? 0));
+  const quantSignalAdj =
+    Math.round(Math.max(-0.5, Math.min(0.5, options?.quantSignalAdj ?? 0)) * 100) / 100;
 
   const rawByCategory = new Map<RiskCategoryId, ScoredIndicatorDetail[]>();
   for (const meta of RISK_CATEGORY_METAS) {
@@ -517,7 +521,7 @@ export function computeCompositeRiskFromSeriesMap(
   );
   const compositeScore = Math.max(
     0,
-    Math.min(10, Math.round((quantScore + newsOverlay) * 100) / 100)
+    Math.min(10, Math.round((quantScore + newsOverlay + quantSignalAdj) * 100) / 100)
   );
 
   return {
@@ -528,6 +532,7 @@ export function computeCompositeRiskFromSeriesMap(
     reliefAdj,
     quantScore,
     newsOverlay,
+    quantSignalAdj,
     compositeScore,
     band: classifyRiskBand(compositeScore),
     highCategoriesCount,

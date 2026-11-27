@@ -123,6 +123,19 @@ export function QuantLabOverviewClient({ initialData, timezone }: QuantLabOvervi
           <CardTitle className="text-[20px] leading-snug font-semibold text-balance">
             {consensus.headlineText}
           </CardTitle>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Badge variant="info">
+              Experimental Score (Moderate/Strong models):{" "}
+              {consensus.experimentalScore10 !== null
+                ? `${consensus.experimentalScore10.toFixed(1)} / 10`
+                : "Unavailable (no Moderate/Strong fits)"}
+            </Badge>
+            <Badge variant={consensus.promotedModelIds.length > 0 ? "success" : "outline"}>
+              {consensus.promotedModelIds.length > 0
+                ? `Promoted (${consensus.promotionAppliedPts >= 0 ? "+" : ""}${consensus.promotionAppliedPts.toFixed(2)} pts)`
+                : "Isolated from headline risk score"}
+            </Badge>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">

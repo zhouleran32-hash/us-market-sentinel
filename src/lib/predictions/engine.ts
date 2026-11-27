@@ -6,6 +6,12 @@ import * as schema from "@/db/schema";
 import { buildDemoHistorySeriesMap } from "@/lib/ingestion/demo-data";
 import { loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
+import {
+  getQuantPromotionSettings,
+  loadLatestQuantRunsMap,
+  loadQuantPromotionAuditLog,
+  type QuantPromotionDecisionEntry,
+} from "@/lib/quant/promotion";
 import { getPhase3CachedBundle } from "@/lib/risk/history-cache";
 import { computeCompositeRiskFromSeriesMap } from "@/lib/risk/scoring";
 import { getRiskDashboardPayload } from "@/lib/risk/snapshots";
@@ -81,6 +87,12 @@ export interface PredictionDashboardPayload {
   userHitRatePct: number | null;
   entries: PredictionLogEntryView[];
   userJournal: UserPredictionView[];
+  quantPromotionStatus: {
+    allowValidatedQuantSignals: boolean;
+    updatedAtUtc: string | null;
+    latestEvaluatedCount: number;
+  };
+  quantPromotionAudit: QuantPromotionDecisionEntry[];
 }
 
 function addDaysIso(baseDay: string, days: number): string {
@@ -496,6 +508,10 @@ export function loadPredictionDashboardPayload(options?: {
         )
       : null;
 
+  const promoSettings = getQuantPromotionSettings(db);
+  const promoAudit = loadQuantPromotionAuditLog(db);
+  const latestQuantRuns = loadLatestQuantRunsMap(db);
+
   return {
     mode: getAppMode().mode,
     horizonStats,
@@ -505,5 +521,11 @@ export function loadPredictionDashboardPayload(options?: {
     userHitRatePct,
     entries,
     userJournal,
+    quantPromotionStatus: {
+      allowValidatedQuantSignals: promoSettings.allowValidatedQuantSignals,
+      updatedAtUtc: promoSettings.updatedAtUtc,
+      latestEvaluatedCount: latestQuantRuns.size,
+    },
+    quantPromotionAudit: promoAudit,
   };
 }

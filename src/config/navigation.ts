@@ -19,6 +19,7 @@ export interface NavItem {
     | "book-open"
     | "flask-conical"
     | "box"
+    | "trending-up"
     | "shield-check"
     | "settings"
     | "heart-pulse";
@@ -101,6 +102,15 @@ export const NAV_ITEMS: NavItem[] = [
     phase: 11,
     summary:
       "Interactive WebGL surfaces for crash odds, volatility skew, yield curves, and market phase space.",
+  },
+  {
+    href: "/strategy-lab",
+    label: "Strategy Lab",
+    group: "Research",
+    iconName: "trending-up",
+    phase: 12,
+    summary:
+      "Honest historical strategy backtests against buy and hold with costs, out-of-sample walk-forward, and parameter heatmaps.",
   },
   {
     href: "/opportunities",

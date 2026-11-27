@@ -192,6 +192,14 @@ def _evaluate_horizon(
         compute_roc_auc(y_v[core_valid], c_v[core_valid]) if int(np.sum(core_valid)) >= 16 else None
     )
     delta_core = (auc - core_auc) if (auc is not None and core_auc is not None) else None
+    baseline_core_brier: float | None = None
+    blend_brier: float | None = None
+    if int(np.sum(core_valid)) >= 16:
+        y_core = y_v[core_valid].astype("float64")
+        p_core = pd.Series(c_v[core_valid].astype("float64")).rank(pct=True).to_numpy()
+        p_mod = pd.Series(s_v[core_valid].astype("float64")).rank(pct=True).to_numpy()
+        baseline_core_brier = float(np.mean((p_core - y_core) ** 2))
+        blend_brier = float(np.mean((0.75 * p_core + 0.25 * p_mod - y_core) ** 2))
 
     # Split into two eras cleanly: pre-2010 vs 2010+ if both contain positives, else median split.
     pre_mask = d_v < "2010-01-01"
@@ -232,6 +240,8 @@ def _evaluate_horizon(
         brier=round_opt(brier, 3),
         baseline_core_auc=round_opt(core_auc, 3),
         delta_auc_vs_core=round_opt(delta_core, 3),
+        baseline_core_brier=round_opt(baseline_core_brier, 3),
+        blend_brier=round_opt(blend_brier, 3),
         era1_label=era1_label,
         era1_auc=round_opt(era1_auc, 3),
         era2_label=era2_label,

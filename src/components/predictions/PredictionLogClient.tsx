@@ -438,6 +438,61 @@ export function PredictionLogClient({ initialPayload, timezone }: PredictionLogC
           </table>
         </CardContent>
       </Card>
+
+      {/* Quant Lab Promotion Decision Log (SPEC 2.22) */}
+      <Card data-testid="prediction-log-quant-promotion-card">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle className="text-lg">
+                Quant Signal Consensus &amp; Promotion Decision Log
+              </CardTitle>
+              <CardDescription className="text-sm">
+                Tracks whether &ldquo;Allow validated quant signals&rdquo; is active in Settings and
+                records every promotion toggle decision alongside validated model checks.
+              </CardDescription>
+            </div>
+            <Badge
+              variant={
+                payload.quantPromotionStatus.allowValidatedQuantSignals ? "success" : "outline"
+              }
+            >
+              {payload.quantPromotionStatus.allowValidatedQuantSignals
+                ? "Allow validated quant signals: ON"
+                : "Allow validated quant signals: OFF"}
+            </Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 text-sm">
+          {payload.quantPromotionAudit.length === 0 ? (
+            <p className="text-muted-foreground">
+              No manual promotion switches have been toggled yet; all{" "}
+              {payload.quantPromotionStatus.latestEvaluatedCount} evaluated Quant Lab models remain
+              isolated from headline composite risk.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {payload.quantPromotionAudit.slice(0, 8).map((entry) => (
+                <div
+                  key={`${entry.decidedAtUtc}-${entry.allowValidatedQuantSignals}`}
+                  className="bg-muted/20 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3.5 py-2.5"
+                >
+                  <div className="min-w-0">
+                    <div className="font-medium">{entry.note}</div>
+                    <div className="text-muted-foreground text-xs">
+                      Decision logged {formatAsOf(entry.decidedAtUtc, timezone)}
+                    </div>
+                  </div>
+                  <Badge variant={entry.appliedAdjPts !== 0 ? "info" : "outline"}>
+                    {entry.appliedAdjPts >= 0 ? "+" : ""}
+                    {entry.appliedAdjPts.toFixed(2)} points applied
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

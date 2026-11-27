@@ -16,6 +16,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  TrendingUp,
 } from "lucide-react";
 import type { NavItem } from "@/config/navigation";
 
@@ -55,6 +56,8 @@ export function NavIcon({
       return <FlaskConical className={className} aria-hidden="true" />;
     case "box":
       return <Box className={className} aria-hidden="true" />;
+    case "trending-up":
+      return <TrendingUp className={className} aria-hidden="true" />;
     case "shield-check":
       return <ShieldCheck className={className} aria-hidden="true" />;
     case "settings":

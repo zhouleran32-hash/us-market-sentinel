@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.12.0] - 2026-11-27 (Phase 12: Strategy Lab, Quant Integration & Final QA)
+### Added & Changed
+- **Strategy Lab (`src/lib/strategies/`, `/strategy-lab`, `/api/strategy-lab`):**
+  - Implemented deterministic vectorized TypeScript backtester with strict next-bar signal execution, total-return / dividend carry series (`SPY` & `QQQ`), 3-month Treasury bill cash leg (`DGS3MO`), configurable transaction costs (`5 bps` default) & slippage, all 6 rules (`Buy & Hold`, `SMA 200`, `50/200 Cross`, `RSI(14) < 30 Re-Entry`, strictly causal `App Core Risk Threshold`, `VIX Spike Panic Buyer`), anchored walk-forward optimization, greyed in-sample vs vivid out-of-sample Recharts equity & drawdown charts, parameter sensitivity heatmap displaying exact combinations tried, tax-drag warning, and mandatory Buy & Hold comparison.
+- **Quant Consensus, Promotion Rules & Optional Alerts (`src/lib/quant/promotion.ts`, `quant-service/app/walkforward.py`, `/api/settings/quant`):**
+  - Added paired out-of-sample `baseline_core_brier` and `blend_brier` metrics in Python walk-forward evaluation (`walkforward.py`) and TypeScript validation enforcing all four promotion criteria `(a)–(d)` (`AUC CI low > 0.55`, `Brier improvement >= 0.01`, two-era stability, explicit Settings switch `'Allow validated quant signals'`) with strict `±0.50` composite points cap.
+  - Added Dashboard experimental Quant Consensus strip (outside Hero Gauge), Experimental 0–10 score on Quant Lab overview, Methodology 10-model promotion scorecard, Prediction Log promotion decision history, and 3 optional Quant Lab alert rules (`LPPLS Confidence > 50%`, `Absorption Ratio Shift > 1.0 SD`, `Quant Consensus >= 4 Stress`) seeded off by default.
+- **Documentation & Verification (`README.md`, `tests/unit/strategy-lab.test.ts`, `tests/unit/quant-promotion.test.ts`, `tests/e2e/shell.spec.ts`):** Updated `README.md` with two-terminal Next.js + Python Quant Service startup guide and full Phases `0–12` summary; added unit and Playwright end-to-end coverage across Strategy Lab and Quant Promotion integration.
+
 ## [0.11.1] - 2026-11-27 (Quant Lab KaTeX Symbol Definitions)
 ### Changed
 - **Quant Lab Symbol Legend (`src/components/quant/KaTeXBlock.tsx`, `QuantModelDetailClient.tsx`, `src/config/quant-models.ts`, `tests/unit/quant-lab.test.ts`):**

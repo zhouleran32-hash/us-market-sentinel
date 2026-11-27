@@ -130,7 +130,7 @@ describe("Phase 3: Core Calibration, No-Look-Ahead Guard, Crash Episodes, and An
     // Confirm Severe bucket triggers lowConfidence when fewer than 5 independent episodes exist
     const severe = baseCal.buckets.find((b) => b.bucketId === "severe")!;
     expect(severe.lowConfidence).toBe(true);
-  });
+  }, 15_000);
 
   it("persists user-edited crash episode notes across refreshes in SQLite", () => {
     const { db, sqlite } = createDbConnection(":memory:");

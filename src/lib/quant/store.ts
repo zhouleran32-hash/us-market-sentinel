@@ -9,6 +9,11 @@ import { loadAllSeriesPointsMap } from "@/lib/ingestion/store";
 import { getAppMode } from "@/lib/mode";
 import { checkQuantServiceHealth, runQuantModelRemote } from "@/lib/quant/client";
 import {
+  evaluateQuantPromotion,
+  getQuantPromotionSettings,
+  loadLatestQuantRunsMap,
+} from "@/lib/quant/promotion";
+import {
   ModelRunResponseSchema,
   type QuantConsensusSummary,
   type QuantModelCardView,
@@ -210,29 +215,12 @@ export function saveQuantModelRun(
 export function loadLatestQuantRuns(
   db: BetterSQLite3Database<typeof schema> = getDb()
 ): Map<string, QuantModelRunResult> {
-  const rows = db
-    .select()
-    .from(schema.quantModelRuns)
-    .orderBy(desc(schema.quantModelRuns.computedAtUtc), desc(schema.quantModelRuns.id))
-    .all();
-
-  const out = new Map<string, QuantModelRunResult>();
-  for (const row of rows) {
-    if (out.has(row.modelId)) continue;
-    try {
-      const parsed = ModelRunResponseSchema.safeParse(JSON.parse(row.resultJson));
-      if (parsed.success) {
-        out.set(row.modelId, parsed.data);
-      }
-    } catch {
-      // Skip malformed cached JSON rows without crashing the page
-    }
-  }
-  return out;
+  return loadLatestQuantRunsMap(db);
 }
 
 export function computeQuantConsensus(
-  runsMap: Map<string, QuantModelRunResult>
+  runsMap: Map<string, QuantModelRunResult>,
+  options?: { allowValidatedQuantSignals?: boolean; db?: BetterSQLite3Database<typeof schema> }
 ): QuantConsensusSummary {
   const totalModels = QUANT_MODEL_DEFINITIONS.length;
   let evaluatedCount = 0;
@@ -258,11 +246,28 @@ export function computeQuantConsensus(
     else if (run.evidence.label === "Moderate") moderateEvidenceCount += 1;
   }
 
-  // SPEC 2.22 promotion rules: headline composite score NEVER changes automatically.
-  const promotionEligible = strongEvidenceCount >= 2;
-  const promotionNote = promotionEligible
-    ? `${strongEvidenceCount} model(s) currently qualify as Strong out-of-sample evidence. Still isolated from headline risk score until explicitly promoted.`
-    : `Experimental research layer only: ${strongEvidenceCount} Strong-evidence model(s) out of ${totalModels}. Does not alter headline Crash Risk score.`;
+  let allowSwitch = options?.allowValidatedQuantSignals;
+  if (allowSwitch === undefined) {
+    try {
+      allowSwitch = getQuantPromotionSettings(options?.db).allowValidatedQuantSignals;
+    } catch {
+      allowSwitch = false;
+    }
+  }
+
+  const evalRes = evaluateQuantPromotion({
+    runsMap,
+    allowValidatedQuantSignals: Boolean(allowSwitch),
+  });
+
+  // SPEC 2.22 promotion rules: headline composite score NEVER changes unless (a)-(c) pass AND (d) is toggled ON.
+  const promotionEligible = evalRes.eligibleModelIds.length > 0;
+  const promotionNote =
+    evalRes.activePromotedModelIds.length > 0
+      ? `${evalRes.activePromotedModelIds.length} validated model(s) promoted (${evalRes.appliedAdjPts >= 0 ? "+" : ""}${evalRes.appliedAdjPts.toFixed(2)} pts applied, cap ±0.50).`
+      : promotionEligible
+        ? `${evalRes.eligibleModelIds.length} model(s) satisfy all 3 validation gates. Isolated until "Allow validated quant signals" is enabled in Settings.`
+        : `Experimental research layer only: ${evalRes.eligibleModelIds.length} of ${totalModels} model(s) satisfy all 3 promotion gates. Does not alter headline Crash Risk score.`;
 
   const headlineText =
     evaluatedCount === 0
@@ -279,6 +284,10 @@ export function computeQuantConsensus(
     insufficientCount,
     strongEvidenceCount,
     moderateEvidenceCount,
+    experimentalScore10: evalRes.experimentalScore10,
+    promotedModelIds: evalRes.activePromotedModelIds,
+    promotionToggleEnabled: Boolean(allowSwitch),
+    promotionAppliedPts: evalRes.appliedAdjPts,
     promotionEligible,
     promotionNote,
     headlineText,

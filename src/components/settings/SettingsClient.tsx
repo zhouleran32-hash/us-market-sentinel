@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   Database,
   Download,
+  FlaskConical,
   KeyRound,
   RotateCcw,
   Save,
@@ -31,6 +32,7 @@ import {
 } from "@/config/risk-weights";
 import { formatNumber, formatPercent, formatRatio, formatScore } from "@/lib/format";
 import type { ManualValuationInputs } from "@/lib/ingestion/store";
+import type { QuantPromotionEvaluation } from "@/lib/quant/promotion";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
 import { summarizeSettingsPage } from "@/lib/summary/page-summaries";
 
@@ -57,6 +59,7 @@ interface SettingsClientProps {
   initialRiskProfile: UserRiskProfile;
   initialAlertSettings: AlertChannelSettings;
   initialBackups: BackupEntryView[];
+  initialQuantPromotion?: QuantPromotionEvaluation | null;
   maskedKeyStatus: MaskedKeyStatusItem[];
   watchlistPreview: string[];
 }
@@ -69,6 +72,7 @@ export function SettingsClient({
   initialRiskProfile,
   initialAlertSettings,
   initialBackups,
+  initialQuantPromotion = null,
   maskedKeyStatus,
   watchlistPreview,
 }: SettingsClientProps) {
@@ -103,6 +107,11 @@ export function SettingsClient({
   const [fedOddsNote, setFedOddsNote] = React.useState(initialManual.nextFedMoveOddsNote ?? "");
   const [savingManual, setSavingManual] = React.useState(false);
   const [manualMessage, setManualMessage] = React.useState<string | null>(null);
+  const [quantPromo, setQuantPromo] = React.useState<QuantPromotionEvaluation | null>(
+    initialQuantPromotion
+  );
+  const [savingQuantPromo, setSavingQuantPromo] = React.useState(false);
+  const [quantPromoMessage, setQuantPromoMessage] = React.useState<string | null>(null);
 
   const totalWeight = RISK_CATEGORY_METAS.reduce((acc, m) => acc + (weights[m.id] ?? 0), 0);
   const isValidSum = Math.abs(totalWeight - 100) < 0.01;
@@ -897,6 +906,94 @@ export function SettingsClient({
           </div>
         </CardContent>
       </Card>
+
+      {/* Experimental Quant Lab Promotion Controls (SPEC 2.22) */}
+      {quantPromo ? (
+        <Card id="quant-promotion-settings" data-testid="quant-promotion-settings-card">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <FlaskConical className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Experimental Quant Signal Promotion</span>
+            </CardTitle>
+            <CardDescription className="prose-measure text-sm leading-relaxed">
+              Experimental Quant Lab models never alter your headline Crash Risk score unless all
+              three mathematical checks pass (walk-forward AUC lower bound above 0.55, Brier
+              improvement of at least 0.01 over Core alone, and positive stability across two eras)
+              and you explicitly enable promotion here. Total composite adjustment is capped at
+              ±0.50 points.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm">
+            <div className="bg-muted/25 flex flex-wrap items-center justify-between gap-4 rounded-lg border px-4 py-3">
+              <div>
+                <div className="font-semibold">Allow validated quant signals</div>
+                <div className="text-muted-foreground text-xs">
+                  {quantPromo.eligibleModelIds.length > 0
+                    ? `${quantPromo.eligibleModelIds.length} model(s) currently meet all three validation gates.`
+                    : "Zero Quant Lab models currently pass all three validation gates (headline score stays isolated at 0.00 points)."}
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={quantPromo.allowValidatedQuantSignals}
+                aria-label="Allow validated quant signals"
+                data-testid="allow-quant-signals-toggle"
+                disabled={savingQuantPromo}
+                onClick={async () => {
+                  const next = !quantPromo.allowValidatedQuantSignals;
+                  setSavingQuantPromo(true);
+                  setQuantPromoMessage(null);
+                  try {
+                    const res = await fetch("/api/settings/quant", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ allowValidatedQuantSignals: next }),
+                    });
+                    const json = (await res.json()) as {
+                      evaluation?: QuantPromotionEvaluation;
+                      risk?: RiskDashboardPayload;
+                      error?: string;
+                    };
+                    if (!res.ok || !json.evaluation) {
+                      setQuantPromoMessage(json.error ?? "Failed to update promotion setting.");
+                    } else {
+                      setQuantPromo(json.evaluation);
+                      if (json.risk) setRisk(json.risk);
+                      setQuantPromoMessage(
+                        next
+                          ? json.evaluation.activePromotedModelIds.length > 0
+                            ? `Saved: promoted ${json.evaluation.activePromotedModelIds.length} validated model(s) (${json.evaluation.appliedAdjPts >= 0 ? "+" : ""}${json.evaluation.appliedAdjPts.toFixed(2)} points applied) and logged decision.`
+                            : "Saved toggle ON and logged decision. Composite score stays unchanged until a model passes all three gates."
+                          : "Saved toggle OFF and logged decision: Quant Lab signals remain strictly isolated."
+                      );
+                    }
+                  } finally {
+                    setSavingQuantPromo(false);
+                  }
+                }}
+                className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition-colors ${
+                  quantPromo.allowValidatedQuantSignals
+                    ? "border-emerald-600/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-200"
+                    : "bg-muted text-muted-foreground"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`h-2 w-2 rounded-full ${quantPromo.allowValidatedQuantSignals ? "bg-emerald-500" : "bg-muted-foreground"}`}
+                />
+                <span>{quantPromo.allowValidatedQuantSignals ? "Enabled" : "Off (Isolated)"}</span>
+              </button>
+            </div>
+
+            {quantPromoMessage ? (
+              <div className="font-medium text-emerald-700 dark:text-emerald-300">
+                {quantPromoMessage}
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {/* Backups, Data Retention, Export/Import & Hosting Comparison */}
       <div className="grid items-start gap-6 lg:grid-cols-2">

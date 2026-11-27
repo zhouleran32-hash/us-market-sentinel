@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BellRing,
   Calendar,
+  FlaskConical,
   HeartPulse,
   RefreshCw,
   ShieldAlert,
@@ -31,6 +32,7 @@ import { formatAsOf, formatPercent } from "@/lib/format";
 import type { IndicatorTileView } from "@/lib/ingestion/store";
 import type { AppOperatingMode } from "@/lib/mode";
 import type { NewsDashboardPayload } from "@/lib/news/types";
+import type { QuantConsensusSummary } from "@/lib/quant/types";
 import type { AnalogReport } from "@/lib/risk/analogs";
 import type { CalibrationReport } from "@/lib/risk/calibration";
 import type { RiskDashboardPayload } from "@/lib/risk/snapshots";
@@ -46,6 +48,7 @@ interface DashboardClientProps {
   initialNearTerm: NearTermScenarioReport;
   initialNews: NewsDashboardPayload;
   initialNewsOverlayEnabled: boolean;
+  initialQuantConsensus?: QuantConsensusSummary | null;
   initialNext7DaysEvents?: CalendarEventItem[];
   initialActiveAlertCount?: number;
   initialMode: AppOperatingMode;
@@ -62,6 +65,7 @@ export function DashboardClient({
   initialNearTerm,
   initialNews,
   initialNewsOverlayEnabled,
+  initialQuantConsensus = null,
   initialNext7DaysEvents = [],
   initialActiveAlertCount = 0,
   initialMode,
@@ -266,6 +270,52 @@ export function DashboardClient({
           />
         </div>
       </section>
+
+      {/* Experimental Quant Consensus Strip (SPEC 2.22: outside hero gauge, clearly experimental) */}
+      {initialQuantConsensus ? (
+        <section
+          aria-label="Experimental Quant Consensus"
+          data-testid="dashboard-quant-consensus-strip"
+          className="bg-muted/25 border-border/80 flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-[14px]"
+        >
+          <div className="flex flex-wrap items-center gap-2.5">
+            <FlaskConical className="text-primary h-4 w-4 shrink-0" aria-hidden="true" />
+            <Badge variant="info">Experimental</Badge>
+            <span className="text-foreground font-semibold">
+              {initialQuantConsensus.stressCount} of {initialQuantConsensus.totalModels} models say
+              Stress
+            </span>
+            <span className="text-muted-foreground tabular-nums">
+              ({initialQuantConsensus.watchCount} Watch
+              {initialQuantConsensus.experimentalScore10 !== null
+                ? ` · Experimental score ${initialQuantConsensus.experimentalScore10.toFixed(1)} / 10`
+                : ""}
+              )
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Badge
+              variant={initialQuantConsensus.promotedModelIds.length > 0 ? "success" : "outline"}
+            >
+              {initialQuantConsensus.promotedModelIds.length > 0
+                ? `Promoted (${initialQuantConsensus.promotionAppliedPts >= 0 ? "+" : ""}${initialQuantConsensus.promotionAppliedPts.toFixed(2)} points, cap ±0.50)`
+                : "Isolated from headline risk score"}
+            </Badge>
+            <Link
+              href="/quant-lab"
+              className="text-primary font-medium underline underline-offset-4 hover:opacity-85"
+            >
+              Open Quant Lab
+            </Link>
+            <Link
+              href="/strategy-lab"
+              className="text-primary font-medium underline underline-offset-4 hover:opacity-85"
+            >
+              Strategy Lab
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       {/* Three Calibrated Headline Probability Cards */}
       <ProbabilityCardsRow calibration={calibration} />
